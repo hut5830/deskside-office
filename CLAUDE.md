@@ -88,7 +88,7 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 ## 5. การเข้าจากมือถือ (สำคัญมากเรื่องความปลอดภัย)
 
 - พอร์ตหลักฟังที่ 127.0.0.1 เสมอ ช่องทางมือถือเป็น `http.Server` แยกที่ `0.0.0.0:REMOTE_PORT` และเปิดเฉพาะตอน `remote.enabled`
-- `isLoopback(req)` ถือว่าคำขอที่มี header `x-forwarded-for`, `tailscale-user-login` หรือ `x-forwarded-host` **ไม่ใช่ local** (กันการข้ามผ่าน `tailscale serve`)
+- `isLoopback(req)` ต้องมี Host เป็น localhost / 127.0.0.1 / [::1] / *.localhost (`LOCAL_HOST`, กัน DNS rebinding: 11 ธ.ค. 2026 หน้าเว็บที่ชี้ชื่อตัวเองมา 127.0.0.1 อ่าน key ของส่วนเสริมได้ และตั้ง PIN แรกได้ถ้ายังไม่ได้ตั้ง) และถือว่าคำขอที่มี header `x-forwarded-for`, `tailscale-user-login` หรือ `x-forwarded-host` **ไม่ใช่ local** (กันการข้ามผ่าน `tailscale serve`)
 - เครื่องอื่นต้องมี cookie `ao_key` (ได้จาก `?key=` ใน QR, เทียบด้วย timingSafeEqual) ทั้ง HTTP และ WS upgrade (`noServer` + `handleUpgrade`)
 - ไฟล์ที่เข้าได้โดยไม่ต้องมีรหัส: icon, manifest, sw.js เท่านั้น
 - `remote-*` ทำได้จาก local เท่านั้น

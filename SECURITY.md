@@ -46,6 +46,7 @@ Include what is affected, how to reproduce it, and what an attacker could do wit
 
 - Getting into the office from another device without the phone key (the `REMOTE_PORT` listener, `ao_key`)
 - Getting around permission cards, so an agent runs a command that wasn't allowed
+- A web page in your browser reaching the office on this computer (for example by DNS rebinding: the server only takes requests addressed to `localhost`, `127.0.0.1` or `[::1]` as local)
 - Reading or writing files outside the project folders through the server's HTTP or WebSocket API
 - Private data (config, `data/`) leaking into the repo or the Windows installer
 

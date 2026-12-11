@@ -6199,9 +6199,13 @@ function saveRemote() { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.wr
 saveRemote();
 
 // Requests that arrive through a proxy (e.g. `tailscale serve`) come from 127.0.0.1 too, so look at proxy headers.
+// the names this computer calls itself by. A web page that points its own name at 127.0.0.1 (DNS rebinding) reaches us from
+// this computer too, but with its own name in Host: it is not local (it could set the first PIN, or read the extension's key)
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.localhost)(:\d+)?$/i;
 function isLoopback(req) {
   const a = req.socket.remoteAddress;
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(a)) return false;
+  if (req.headers.host && !LOCAL_HOST.test(req.headers.host)) return false;
   return !req.headers['x-forwarded-for'] && !req.headers['tailscale-user-login'] && !req.headers['x-forwarded-host'];
 }
 function cookieToken(req) { const m = /(?:^|;\s*)ao_key=([^;]+)/.exec(req.headers.cookie || ''); return m ? decodeURIComponent(m[1]) : null; }
