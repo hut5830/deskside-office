@@ -6808,7 +6808,7 @@ const inboxPublic = (local) => (inboxDropStale(), {
   autoAssign: { ...autoAssignCfg() },
   autoLast: inbox.autoLast || null,
   projMap: inbox.projMap, siteHome: inbox.siteHome,
-  direct: local ? authPublic() : {},   // the sites pulled without Chrome, and until when (never the token)
+  direct: authPublic(),   // the sites pulled without Chrome, and until when (never the token; the phone's pull button needs it too)
   authKeep: authKeep(),
   learn: local ? learnPublic() : undefined,
   refine: local ? refinePublic() : undefined,
@@ -6816,7 +6816,8 @@ const inboxPublic = (local) => (inboxDropStale(), {
   // the phone sees it too (it can ask the computer's Chrome to pull); the folder path stays on this computer
   ext: { dir: local ? EXT_DIR : '', seen: extSeen, live: extLive(), ver: extVer, want: extDirVer(), old: extLive() && verLess(extVer || '0', extDirVer()) },
   auto: (({ on, time, lastDay, missed, ranAt, openChrome, launchDay, launchedAt, launchNote }) => ({ on, time, lastDay, missed, ranAt: ranAt || 0, openChrome: openChrome !== false, launchDay: launchDay || '', launchedAt: launchedAt || 0, launchNote: launchNote || '' }))(autoCfg()),
-  pull: local && extPull ? { id: extPull.id, sources: extPull.sources, state: extPull.state, at: extPull.at, results: extPull.results, error: extPull.error } : null,
+  // the pull under way and what came of it, for the phone too (11 Dec 2026: it pressed pull and saw nothing at all)
+  pull: extPull ? { id: extPull.id, sources: extPull.sources, state: extPull.state, at: extPull.at, results: extPull.results, error: extPull.error } : null,
 });
 function inboxTell() { if (wss) for (const c of wss.clients) send(c, { t: 'inbox', inbox: inboxPublic(c.isLocal) }); }
 /* the Deskside Office extension for Chrome (folder extension/): its button on the browser bar does what the bookmarks did.
