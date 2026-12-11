@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · 작업 가져오기"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "업무 사이트의 작업을 이 PC의 Deskside Office 받은 작업함으로 가져오고, 작업 페이지에 요약을 채워 직접 보내게 하며, 우클릭으로 작업을 추가합니다."
+  },
+  "clip": {
+    "message": "선택한 텍스트를 Deskside Office에 작업으로 보내기"
+  }
+}

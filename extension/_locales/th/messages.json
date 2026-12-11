@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · ดึงงาน"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "ดึงงานจากเว็บงานเข้ากล่องงานเข้าของ Deskside Office ในเครื่องนี้ วางสรุปงานกลับในหน้างานให้คุณกดส่งเอง คลิกขวาส่งข้อความเป็นงาน"
+  },
+  "clip": {
+    "message": "ส่งข้อความที่เลือกเข้า Deskside Office เป็นงาน"
+  }
+}

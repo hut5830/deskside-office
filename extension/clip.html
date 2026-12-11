@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ส่งเข้า Deskside Office</title>
+<link rel="stylesheet" href="popup.css">
+<style>
+  body { width: auto; max-height: none; min-height: 100vh; display: flex; flex-direction: column; }
+  form { padding: 14px; display: grid; gap: 12px; flex: 1; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 10px; font: inherit; line-height: 1.5; }
+  textarea:focus { outline: none; border-color: var(--gold); }
+  .src { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--dim); min-width: 0; }
+  .src b { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font-size: 12.5px; }
+  .src i { font-style: normal; flex: none; font-size: 16px; }
+  .src span { min-width: 0; flex: 1; }
+  .src small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pri { display: flex; gap: 6px; }
+  .pri label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 0; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 12.5px; color: var(--dim); }
+  .pri input { display: none; }
+  .pri label:has(input:checked) { border-color: var(--gold); color: var(--ink); background: rgba(255, 200, 69, .1); }
+  .acts { display: flex; gap: 8px; align-items: center; margin-top: auto; padding-top: 4px; }
+  .acts .btn { padding: 9px 14px; }
+  .pri.sys { flex-wrap: wrap; }
+  .pri.sys label { flex: 1 1 40%; padding: 7px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .done { text-align: center; padding: 40px 20px; display: grid; gap: 10px; place-items: center; }
+  .done .ic { font-size: 40px; }
+</style>
+</head>
+<body>
+<header class="hd"><img src="icon.png" alt=""><div class="hd-t"><b>ส่งเข้า Deskside Office</b><small id="conn">เป็นงานจากหน้าเว็บนี้</small></div></header>
+<form id="f" autocomplete="off">
+  <div class="src" id="src"></div>
+  <label class="fld">ชื่องาน<input type="text" id="title" required maxlength="200"></label>
+  <label class="fld">รายละเอียด<textarea id="detail" maxlength="3000"></textarea></label>
+  <div class="fld">ความสำคัญ<div class="pri">
+    <label><input type="radio" name="pri" value="low">ไม่รีบ</label>
+    <label><input type="radio" name="pri" value="normal" checked>ปกติ</label>
+    <label><input type="radio" name="pri" value="high">ด่วน</label>
+  </div></div>
+  <div class="fld" id="sysF" hidden>เข้าระบบ<div class="pri sys" id="sys"></div></div>
+  <div class="acts">
+    <button type="button" class="lnk" id="cancel">ยกเลิก</button><span class="spacer"></span>
+    <button type="submit" class="btn" id="inbox" title="ไปรอในกล่องงานเข้า เลือกสร้างทีหลัง">ไว้ในกล่องงานเข้า</button>
+    <button type="button" class="btn primary" id="make" title="สร้างเป็นงานในโปรเจกต์ที่เปิดอยู่ ยังไม่มีคนรับ">สร้างเป็นงานเลย</button>
+  </div>
+</form>
+<p class="msg" id="msg" hidden></p>
+<script src="clip.js" type="module"></script>
+</body>
+</html>

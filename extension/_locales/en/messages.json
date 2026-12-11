@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · Pull tasks"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "Pulls tasks from your work sites into Deskside Office on this PC, fills in replies for you to send, right-click to add tasks."
+  },
+  "clip": {
+    "message": "Send the selected text to Deskside Office as a task"
+  }
+}

@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deskside Office</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="icon-512.png">
+  <meta name="theme-color" content="#101b31">
+  <meta name="color-scheme" content="dark">
+  <script src="i18n.js"></script>
+  <script>(function () { var n = Date.now(), s = document.documentElement.style; s.setProperty('--spl-t', -(n % 6000) + 'ms'); s.setProperty('--spl-dot', -(n % 1200) + 'ms'); s.setProperty('--spl-say', -(n % 6000) + 'ms'); s.setProperty('--spl-st', -(n % 2400) + 'ms'); s.setProperty('--spl-fl', -(n % 3000) + 'ms'); })();</script>
+  <style>
+    /* splash: identical in windows/loading.html and public/index.html so the hand-over between them doesn't show */
+    /* a desk boots up: code types itself line by line on the monitor, the coffee steams, then it starts again */
+    .splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; color: #eef2fb;
+      background: radial-gradient(ellipse at 52% 34%, rgba(127, 227, 216, .12), transparent 45%), linear-gradient(#22305c, #0c1430);
+      font: 400 15px/1.3 "Segoe UI", "Leelawadee UI", Tahoma, sans-serif; transition: opacity .9s cubic-bezier(.25, .1, .25, 1); }
+    .spl-box { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 0 16px; }
+    .spl-scene { display: block; width: 300px; max-width: 80vw; height: auto; margin-bottom: 6px; overflow: visible; }
+    .spl-line { transform-box: fill-box; transform-origin: 0 50%; animation: spl-type 6s steps(12) infinite both; }
+    .spl-cur { animation: spl-blink 1s steps(1) infinite; }
+    .spl-steam { animation: spl-steam 2.4s ease-in-out infinite both; }
+    .spl-float { animation: spl-float 3s ease-out infinite both; }
+    .spl-glow { animation: spl-glow 6s ease var(--spl-t, 0s) infinite both; }
+    .spl-title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: .4px; }
+    .spl-load { display: flex; align-items: flex-end; gap: 3px; font-size: 13px; font-weight: 600; letter-spacing: 7px; color: #ffd76a; }
+    .spl-load b { display: block; width: 4px; height: 4px; margin: 0 0 4px 1px; border-radius: 50%; background: #ffd76a; animation: spl-dot 1.2s ease-in-out infinite both; }
+    .spl-say { position: relative; width: 280px; height: 20px; }
+    .spl-say span { position: absolute; inset: 0; font-size: 14px; color: #9ba8c7; opacity: 0; animation: spl-say 6s ease infinite both; }
+    .spl-msg { margin: 0; font-size: 14px; color: #9ba8c7; }
+    .spl-msg:empty, .splash.msg .spl-say { display: none; }
+    .splash.err .spl-line, .splash.err .spl-cur, .splash.err .spl-steam, .splash.err .spl-float, .splash.err .spl-glow, .splash.err .spl-load b { animation: none; }
+    .splash.err .spl-load, .splash.err .spl-msg { color: #ffb4b4; }
+    .splash.err .spl-load b { background: #ffb4b4; }
+    @keyframes spl-type { 0% { transform: scaleX(0); opacity: 1; } 9% { transform: scaleX(1); } 86% { transform: scaleX(1); opacity: 1; } 95%, 100% { transform: scaleX(1); opacity: 0; } }
+    @keyframes spl-blink { 50% { opacity: 0; } }
+    @keyframes spl-steam { 0% { opacity: 0; transform: translateY(6px); } 30% { opacity: .7; } 100% { opacity: 0; transform: translateY(-16px); } }
+    @keyframes spl-float { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-34px); } }
+    @keyframes spl-glow { 0% { opacity: .2; } 10% { opacity: 1; } 86% { opacity: 1; } 96%, 100% { opacity: .2; } }
+    @keyframes spl-dot { 0%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.25); } }
+    @keyframes spl-say { 0% { opacity: 0; transform: translateY(6px); } 6%, 28% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: translateY(-6px); } }
+    @media (prefers-reduced-motion: reduce) { .spl-line, .spl-cur, .spl-steam, .spl-float, .spl-glow, .spl-load b, .spl-say span { animation: none; opacity: 1; } .spl-say span + span { display: none; } .splash { transition: none; } }
+    body:not(.booting) .splash { opacity: 0; pointer-events: none; }
+  </style>
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Deskside Office">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Cormorant+Garamond:wght@600&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="booting">
+  <div class="app side-hidden" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3.5 28.5 10.5h-25z" fill="#ffe08a"/><rect x="4" y="11" width="24" height="2.8" rx=".6" fill="#ffc845"/><path d="M6.6 14.6h2.8v8.4H6.6zM11.7 14.6h2.8v8.4h-2.8zM17.5 14.6h2.8v8.4h-2.8zM22.6 14.6h2.8v8.4h-2.8z" fill="#ffe08a"/><rect x="4" y="23" width="24" height="2.4" rx=".6" fill="#e0a92c"/><rect x="2.5" y="25.4" width="27" height="2.8" rx=".8" fill="#ffc845"/></svg>
+        <h1 id="officeName">Deskside Office</h1>
+      </div>
+      <span class="crumb-sep" aria-hidden="true">/</span>
+      <button class="project-btn" id="projectBtn" type="button" title="เลือกหรือเพิ่มโปรเจกต์">
+        <span class="p-mono" id="projectMono" aria-hidden="true">·</span>
+        <span class="p-txt"><span class="p-lbl">โปรเจกต์</span><span class="p-name" id="projectName">โปรเจกต์</span><span class="p-path" id="projectPath"></span></span>
+        <svg class="p-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="cmd-btn" id="cmdBtn" type="button" title="ค้นหาและสั่งการ (Ctrl+K)" aria-label="ค้นหาและสั่งการ"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cb-t">ค้นหาพนักงาน งาน ห้อง หรือคำสั่ง…</span><kbd>Ctrl K</kbd></button>
+      <div class="top-right">
+        <button class="btn upd-btn" id="updBtn" type="button" hidden></button>
+        <button class="btn" id="installBtn" type="button" hidden>ติดตั้งแอป</button>
+        <button class="btn np-btn" id="newTicketBtn" type="button" aria-haspopup="dialog"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="np-t">งานใหม่</span><span class="ibx-n" id="newN" hidden></span></button>
+        <button class="btn" id="newMeetingBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.6 14.8c1.8.6 3 2.2 3.4 4.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>เรียกประชุม</button>
+        <button class="icon-btn tb-more" id="tbMore" type="button" title="เมนูเพิ่มเติม" aria-label="เมนูเพิ่มเติม" aria-expanded="false" aria-controls="tbTools"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="18.5" cy="12" r="1.9" fill="currentColor"/></svg></button>
+        <div class="tb-tools" id="tbTools">
+        <button class="icon-btn srv-btn" id="srvBtn" type="button" title="รัน server ของโปรเจกต์" aria-label="รัน server ของโปรเจกต์"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="7.25" r="1.2" fill="currentColor"/><circle cx="8" cy="16.75" r="1.2" fill="currentColor"/></svg><span class="srv-n" id="srvN" hidden></span></button>
+        <button class="fs-btn" id="fsBtn" type="button" title="เต็มจอ" aria-label="เต็มจอ"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="icon-btn snd-btn" id="soundBtn" type="button" title="เสียงเพลงและบรรยากาศ" aria-label="เสียงเพลงและบรรยากาศ"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="snd-wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="snd-x" d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button class="icon-btn lock-btn" id="lockBtn" type="button" title="ล็อกหน้าจอ (Ctrl+L)" aria-label="ล็อกหน้าจอ"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button class="icon-btn" id="settingsBtn" type="button" title="ตั้งค่า" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24"><path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7zm7.4-2.6.1-.9-.1-.9 2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.6-.9L15 3h-4l-.4 2.6a7 7 0 0 0-1.6.9l-2.4-1-2 3.4 2 1.6-.1.9.1.9-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.6.9L11 21h4l.4-2.6a7 7 0 0 0 1.6-.9l2.4 1 2-3.4z" fill="currentColor"/></svg></button>
+        <button class="icon-btn" id="sideToggle" type="button" title="โทรศัพท์ (P)" aria-label="เปิดหรือปิดโทรศัพท์"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="st-lap" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 19h20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="office" aria-label="ออฟฟิศ ใช้ WASD หรือปุ่มลูกศรเดิน กด E คุยกับคนที่อยู่ใกล้"></canvas>
+      <div class="hud hud-tl">
+        <div class="hud-time"><span class="clock" id="clock"></span><span class="env" id="envChip">กำลังเชื่อมต่อ</span></div>
+        <button class="stat-chip cal-chip" id="calChip" type="button" hidden></button>
+        <button class="stat-chip ci-chip" id="ciChip" type="button" hidden></button>
+        <div class="hud-meter"><button class="stat-chip quota-chip" id="quotaChip" type="button" hidden title="โควตา Claude ที่เหลือ"></button><div id="hudStats" class="hud-stats"></div></div>
+        <div class="stat-chip mp-chip" id="mpChip" hidden></div>
+        <span class="fps" id="fpsChip" hidden></span>
+      </div>
+      <div class="permits" id="permits" hidden aria-live="assertive"></div>
+      <nav class="dock" id="zoneTabs" aria-label="เมนูลัด"></nav>
+      <div class="dock-rooms" id="dockRooms" hidden></div>
+      <nav class="ws-rail" id="wsRail" aria-label="ที่ทำงาน: โปรเจกต์และโฟลเดอร์อื่น"></nav>
+      <div class="ws-card" id="wsCard" hidden></div>
+      <div class="hud hud-bl">
+        <div class="zoom">
+          <button type="button" id="zoomOut" aria-label="ซูมออก">−</button>
+          <button type="button" id="zoomFit">ทั้งออฟฟิศ</button>
+          <button type="button" id="zoomIn" aria-label="ซูมเข้า">+</button>
+        </div>
+        <div class="zoom view-mode" role="group" aria-label="มุมมองออฟฟิศ">
+          <button type="button" id="view25" aria-pressed="true" title="มุมมอง 2.5D">2.5D</button>
+          <button type="button" id="view3d" aria-pressed="false" title="มุมมอง 3D · หมุนกล้อง: ลากด้วยปุ่มกลางเมาส์ หรือกด Alt ค้างแล้วลาก · ดับเบิลคลิกปุ่มกลาง = มุมเดิม">3D</button>
+        </div>
+      </div>
+
+      <div class="replay" id="replayBar" hidden>
+        <button type="button" class="rp-btn" id="rpPlay" aria-label="เล่นหรือหยุด">❚❚</button>
+        <div class="rp-main">
+          <div class="rp-top"><b id="rpClock">--:--</b><span id="rpCaption">ย้อนดูวันนี้</span></div>
+          <input type="range" id="rpSeek" min="0" max="1000" value="0" aria-label="เวลา">
+        </div>
+        <select id="rpSpeed" aria-label="ความเร็ว"><option value="60">1 นาที</option><option value="120" selected>2 นาที</option><option value="300">5 นาที</option></select>
+        <button type="button" class="rp-btn close" id="rpClose" aria-label="ออกจากโหมดย้อนดู">✕</button>
+      </div>
+
+      <section class="chat" id="chat" hidden aria-label="แชท">
+        <ol class="thread" id="thread" aria-live="polite"></ol>
+        <div class="chat-live" id="chatLive" hidden></div>
+        <div class="chat-heavy" id="chatHeavy" hidden><span></span><button type="button" id="chatHeavyCompact" title="ให้สรุปสิ่งที่ต้องจำ แล้วเริ่มบทสนทนาใหม่พร้อมบันทึกนั้น">สรุปแล้วเริ่มใหม่</button><button type="button" class="ghost" id="chatHeavyReset" title="เริ่มใหม่โดยไม่จำอะไรเลย">ล้างเลย</button></div>
+        <div class="chat-chips"><div class="chat-tickets" id="chatTickets"></div><div class="chat-quick" id="chatQuick"></div></div>
+        <div class="chat-attach" id="attachTray" hidden></div>
+        <div class="chat-ref" id="chatRef" hidden></div>
+        <div class="chat-dock">
+          <img class="chat-av" id="chatAvatar" alt="">
+          <div class="chat-who"><b id="chatName"></b><span class="chat-status" id="chatStatus"></span><span class="chat-mtag" id="chatMTag" hidden></span><span class="chat-mtag" id="chatTTag" hidden title="แยกทีละงาน: งานทดสอบแต่ละงานเริ่มบทสนทนาใหม่ ใช้ Sonnet">แยกทีละงาน</span><button type="button" class="chat-wsp" id="chatWs" hidden></button></div>
+          <div class="chat-guests" id="chatGuests"></div>
+          <div class="guest-pop" id="guestPop" hidden></div>
+          <form class="chat-input" id="chatForm" autocomplete="off">
+            <label class="sr" for="chatText">ข้อความ</label>
+            <button class="attach" id="attachBtn" type="button" aria-label="แนบรูป" title="แนบรูป (หรือวางด้วย Ctrl+V / ลากมาวาง)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="m4 18 5.5-5.5 3.5 3.5 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+            <input type="file" id="attachInput" accept="image/*" multiple hidden>
+            <span class="chat-field"><span class="mention-pop" id="mentionPop" hidden></span><span class="chat-hl" id="chatHL" aria-hidden="true"></span><textarea id="chatText" rows="1" placeholder="คุยหรือสั่งงาน (วางรูปได้)"></textarea></span>
+            <button class="mic" id="micBtn" type="button" aria-label="พูดแทนพิมพ์" title="แตะ = พูดแทนพิมพ์ · กดค้าง = คุยด้วยเสียงต่อเนื่อง"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm6-3a6 6 0 0 1-12 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button class="send" type="submit" aria-label="ส่ง"><svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5l2.8 8.5zM5.8 12H13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+          </form>
+          <button class="dock-btn term-btn" id="chatTerm" type="button" title="ดูทุกคำสั่งที่ทำ และผลลัพธ์ (terminal)" aria-label="terminal"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7 10 3 2.5L7 15M12.5 15.5H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="dock-btn call-btn" id="chatCall" type="button" title="โทรสั่งงาน (คุยด้วยเสียง รับงานแล้วไปทำ)" aria-label="โทรหา"><svg viewBox="0 0 24 24"><path d="M6.6 3.5 9 3l1.6 4.2-1.9 1.4a11 11 0 0 0 6.7 6.7l1.4-1.9L21 15l-.5 2.4A2.4 2.4 0 0 1 18 19.4 15.5 15.5 0 0 1 4.6 6a2.4 2.4 0 0 1 2-2.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+          <button class="dock-btn" id="chatExpand" type="button" title="ดูข้อความทั้งหมด" aria-label="ดูข้อความทั้งหมด"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button class="dock-btn" id="chatMoreBtn" type="button" title="ตั้งค่าและเครื่องมือ" aria-label="ตั้งค่าและเครื่องมือ"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button>
+          <button class="dock-btn close" id="chatClose" type="button" title="ปิด (Esc)" aria-label="ปิดแชท">✕</button>
+          <div class="chat-more" id="chatMore" hidden>
+            <div class="more-head"><span id="chatRole"></span><span class="chat-stats" id="chatStats"></span></div>
+            <div class="chat-brain">
+              <label>โมเดล<select id="chatModel"></select></label>
+              <label>Effort<select id="chatEffort"></select></label>
+              <label id="chatTestRow" hidden title="แยกทีละงาน: งานทดสอบแต่ละงานเริ่มบทสนทนาใหม่ ใช้ Sonnet">โหมด<select id="chatTest"><option value="">ปกติ</option><option value="1">แยกทีละงาน</option></select></label>
+            </div>
+            <div class="chat-tools">
+              <button type="button" id="chatWalk">เดินไปหา</button>
+              <button type="button" id="chatDiff">ดูที่แก้</button>
+              <button type="button" id="chatEditor">VS Code</button>
+              <button type="button" id="chatGuide" title="CLAUDE.md ที่ทุกคนอ่านก่อนเริ่มงาน">คู่มือโปรเจกต์</button>
+              <button type="button" id="chatCompact" title="ให้สรุปสิ่งที่ต้องจำ แล้วเริ่มบทสนทนาใหม่พร้อมบันทึกนั้น">สรุปแล้วเริ่มใหม่</button>
+              <button type="button" id="chatReset" title="งานถัดไปจะไม่จำบทสนทนาก่อนหน้า">ล้างความจำ</button>
+              <button type="button" id="chatEdit">แก้ไข</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="side" id="side" aria-label="โทรศัพท์">
+      <div class="phone-screen">
+      <div class="phone-status">
+        <span class="lt-only lt-brand"><i></i>Deskside Office</span>
+        <span class="lt-only lt-where" id="lapWhere" title="G ข้างโต๊ะ = วาง/หยิบโน้ตบุ๊ก"></span>
+        <span class="ps-time" id="phoneTime" aria-hidden="true"></span>
+        <span class="ps-island" aria-hidden="true"></span>
+        <span class="ps-icons">
+          <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+          <span class="ps-batt" id="phoneBatt" title="แบต = โควตา Claude ที่เหลือ"><b></b><i><b></b></i></span>
+          <button class="ps-close" id="phoneClose" type="button" title="เก็บโทรศัพท์ (Esc)" aria-label="เก็บโทรศัพท์"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </span>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button role="tab" class="tab" data-tab="team" aria-selected="true"><span class="ti"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 13.6c2.3.2 4 1.7 4.5 4.6"/></svg></span><span class="tl">ทีม</span></button>
+        <button role="tab" class="tab" data-tab="tickets" aria-selected="false"><span class="ti"><svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span class="tl">งาน</span><span class="badge" id="ticketBadge"></span></button>
+        <button role="tab" class="tab" data-tab="meetings" aria-selected="false"><span class="ti"><svg viewBox="0 0 24 24"><path d="M4 6.5h16v9H9l-5 4z"/><path d="M8 10.5h8"/></svg></span><span class="tl">ประชุม</span><span class="live-dot" id="meetingDot" hidden></span></button>
+        <button role="tab" class="tab" data-tab="calendar" aria-selected="false"><span class="ti"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="tl">ปฏิทิน</span></button>
+        <button role="tab" class="tab" data-tab="worklog" aria-selected="false" title="Log work: งานที่ลงไว้ทุกวัน"><span class="ti"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="3"/><path d="M9 3.5h6v2.5H9zM8.5 12l2.2 2.2 4.3-4.4M8.5 17.5h7"/></svg></span><span class="tl">Log work</span></button>
+        <button role="tab" class="tab" data-tab="feed" aria-selected="false"><span class="ti"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><span class="tl">กิจกรรม</span><span class="badge" id="feedBadge"></span></button>
+      </nav>
+
+      <section class="panel" id="tab-team">
+        <div class="team-sum">
+          <div class="ts-text" id="teamSummary"></div>
+          <button class="ts-add" id="addAgentBtn" type="button" title="เพิ่มพนักงาน" aria-label="เพิ่มพนักงาน">＋</button>
+        </div>
+        <label class="ts-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="teamSearch" type="search" placeholder="ค้นหาคนในทีม" autocomplete="off" aria-label="ค้นหาคนในทีม"></label>
+        <div class="stories" id="teamStories" aria-label="ทุกคนในทีม"></div>
+        <ul class="roster scroll" id="roster"></ul>
+        <form class="announce" id="broadcastForm" autocomplete="off">
+          <select id="bcTarget" aria-label="ส่งถึง"></select>
+          <input id="bcText" placeholder="ประกาศถึงทุกคน…" aria-label="ข้อความประกาศ">
+          <button class="an-send" type="submit" aria-label="ส่งประกาศ" title="ส่งประกาศ"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z"/></svg></button>
+        </form>
+      </section>
+
+      <section class="panel" id="tab-tickets" hidden>
+        <div class="panel-head tk-head">
+          <label class="tk-search" id="tkSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" id="tkQ" placeholder="ค้นหา #เลข ชื่องาน คน" aria-label="ค้นหางาน" autocomplete="off"></label>
+          <button class="btn small primary np-btn" id="ticketNewBtn" type="button" aria-haspopup="dialog">งานใหม่<span class="ibx-n" id="inboxN" hidden></span></button>
+        </div>
+        <div class="tk-tools" id="tkTools">
+          <div class="tk-chips">
+            <select id="ticketFilter" class="tk-chip" aria-label="กรองตามคน"></select>
+            <select id="tkSt" class="tk-chip" aria-label="กรองตามสถานะ"></select>
+            <select id="tkSort" class="tk-chip" aria-label="เรียงตาม">
+              <option value="smart">ด่วนก่อน</option>
+              <option value="updated">อัปเดตล่าสุด</option>
+              <option value="newest">เลขใหม่→เก่า</option>
+              <option value="oldest">เลขเก่า→ใหม่</option>
+              <option value="stale">ค้างนานสุด</option>
+            </select>
+            <button type="button" class="tk-chip tk-flat" id="tkFlat" aria-pressed="false" title="แยกกลุ่มตามสถานะ หรือรวมเป็นรายการเดียว">แยกกลุ่ม</button>
+          </div>
+        </div>
+        <div class="scroll" id="ticketList"></div>
+        <div class="scroll" id="ticketDetail" hidden></div>
+      </section>
+
+      <section class="panel" id="tab-meetings" hidden>
+        <div class="panel-head">
+          <button class="btn small" id="standupBtn" type="button">สแตนด์อัพตอนนี้</button>
+          <button class="btn small primary" id="meetingNewBtn" type="button">เรียกประชุม</button>
+        </div>
+        <div class="scroll" id="meetingList"></div>
+        <div class="scroll" id="meetingDetail" hidden></div>
+      </section>
+
+      <section class="panel" id="tab-calendar" hidden>
+        <div class="panel-head">
+          <span class="panel-title" id="calInfo"></span>
+          <button class="btn small" id="calRefresh" type="button">ซิงค์ตอนนี้</button>
+          <button class="btn small primary" id="calFullBtn" type="button">ดูแบบปฏิทิน</button>
+        </div>
+        <div class="scroll" id="calList"></div>
+      </section>
+
+      <section class="panel" id="tab-feed" hidden>
+        <div class="scroll">
+          <div class="feed-tools"><button class="btn small primary" id="replayBtn" type="button">ย้อนดูวันนี้</button></div>
+          <div class="today" id="today"></div>
+          <div class="cost" id="costBox"></div>
+          <ol class="feed" id="feed"></ol>
+        </div>
+      </section>
+      <div class="phone-home" aria-hidden="true"></div>
+      <div class="lt-empty" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6.5h16v9H9l-5 4z"/><path d="M8 10.5h8"/></svg><b>เลือกคนในทีมเพื่อเริ่มคุย</b><span>P หรือ Esc = พับโน้ตบุ๊ก · G ข้างโต๊ะ = วางหรือหยิบไปด้วย</span></div>
+      <section class="call" id="call" hidden aria-label="โทรศัพท์" aria-live="polite">
+        <div class="call-who"><span class="call-pic"><img id="callPic" alt=""></span><b id="callName"></b><span class="call-role" id="callRole"></span><span class="call-st" id="callSt"></span></div>
+        <ol class="call-lines" id="callLines"></ol>
+        <div class="call-takes" id="callTakes"></div>
+        <div class="call-btns">
+          <button type="button" class="call-b" id="callMute" title="ปิด/เปิดไมค์"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm6-3a6 6 0 0 1-12 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>ปิดไมค์</span></button>
+          <button type="button" class="call-b" id="callMsg" hidden title="พูดฝากข้อความ จะส่งเป็นแชทให้ทำเมื่อว่าง"><svg viewBox="0 0 24 24"><path d="M4 6.5h16v9H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>ฝากข้อความ</span></button>
+          <button type="button" class="call-b end" id="callEnd" title="วางสาย (Esc)"><svg viewBox="0 0 24 24"><path d="M3 14.5c5-4.6 13-4.6 18 0l-2.3 2.6-3.4-1.6v-2.4a11 11 0 0 0-6.6 0v2.4l-3.4 1.6z" fill="currentColor"/></svg><span>วางสาย</span></button>
+        </div>
+      </section>
+      </div>
+    </aside>
+    <button class="phone-btn" id="phoneBtn" type="button" title="โทรศัพท์ (P)" aria-label="เปิดโทรศัพท์">
+      <span class="pb-body"><span class="pb-screen"><span class="pb-dot"></span></span></span>
+      <span class="pb-lap" aria-hidden="true"><span class="pb-lid"></span><span class="pb-base"></span></span>
+      <span class="badge" id="phoneBadge"></span>
+    </button>
+    <div class="phone-notif" id="phoneNotif" hidden></div>
+  </div>
+
+  <!-- agent -->
+  <dialog id="agentDialog" class="ag">
+    <form id="agentForm" method="dialog">
+      <header class="ag-hero">
+        <button type="button" class="ag-fig" id="agentLookBtn" title="แต่งตัวละคร">
+          <img id="fFigure" alt="">
+          <span class="ag-dress">แต่งตัว</span>
+        </button>
+        <div class="ag-who">
+          <img class="dlg-av" id="fAvatar" alt="" hidden>
+          <span class="ag-eb">TEAM MEMBER</span>
+          <h2 id="dlgTitle">เพิ่มพนักงาน</h2>
+          <div class="ag-tags"><span class="ag-tag gold" id="agRoleTag"></span><span class="ag-tag" id="agIdTag"></span><span class="ag-tag" id="agModelTag"></span></div>
+          <span class="ag-look" id="fLookSum"></span>
+        </div>
+        <button type="button" class="ag-x" id="dlgX" aria-label="ปิด">✕</button>
+      </header>
+
+      <div class="ag-body">
+        <section class="ag-sec">
+          <h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></i>ตัวตน</h4>
+          <div class="grid2">
+            <label>ชื่อ<input name="name" required maxlength="40" placeholder="เช่น ต้นข้าว"></label>
+            <label>รหัสสำหรับ @mention<input name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" placeholder="เช่น mobile"></label>
+            <label>ตำแหน่ง<input name="role" maxlength="60" placeholder="เช่น Mobile Dev"></label>
+            <label>เพศ<select name="gender"><option value="">ไม่ระบุ</option><option value="m">ชาย</option><option value="f">หญิง</option></select></label>
+          </div>
+        </section>
+
+        <section class="ag-sec">
+          <h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg></i>สมอง AI</h4>
+          <div class="grid2">
+            <label>โมเดล<select name="model"></select></label>
+            <label>Effort<select name="effort"></select></label>
+            <label class="ag-test" hidden title="แยกทีละงาน: งานทดสอบแต่ละงานเริ่มบทสนทนาใหม่ ใช้ Sonnet">โหมด<select name="testMode"><option value="">ปกติ</option><option value="1">แยกทีละงาน</option></select></label>
+          </div>
+          <label class="custom-model" hidden>ชื่อโมเดล<input name="modelCustom" placeholder="เช่น claude-sonnet-5-5"></label>
+        </section>
+
+        <section class="ag-sec ag-job">
+          <h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></i>หน้าที่และความเชี่ยวชาญ<span class="ag-count" id="agPromptCount"></span><button type="button" class="ag-peek" id="agPeek" title="ดูข้อความทั้งหมดที่ระบบส่งให้ AI (จากค่าที่บันทึกแล้ว)">ดูที่ส่งให้ AI</button></h4>
+          <textarea name="prompt" rows="9" maxlength="4000" aria-label="หน้าที่และวิธีทำงาน" placeholder="รับงาน: งานที่คนนี้รับผิดชอบ (บรรทัดนี้ทีมเห็น ใช้ตัดสินว่าจะส่งงานให้ใคร)&#10;- มาตรฐานที่ต้องทำตาม&#10;- วิธีตรวจก่อนบอกว่าเสร็จ&#10;- งานนอกหน้าที่ส่งให้ใคร"></textarea>
+          <div class="ag-tools"><button type="button" class="btn small ag-gen" id="agGen">ให้ AI เขียน</button><button type="button" class="btn small ghost" id="agUndo" hidden>ใช้ข้อความเดิม</button></div>
+          <p class="ag-hint">บรรทัดที่ขึ้นต้นด้วย <b>รับงาน:</b> จะโชว์ให้เพื่อนในทีมเห็น ใช้ตัดสินว่างานไหนควรส่งให้คนนี้</p>
+          <label class="ag-switch"><input type="checkbox" name="canDelegate" class="switch"><span class="ag-sw-text"><b>มอบงานต่อให้คนอื่นได้</b><small>เหมาะกับหัวหน้าทีม แบ่งงานแล้วส่งให้คนที่ถนัด</small></span></label>
+        </section>
+
+        <section class="ag-sec">
+          <h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M9 21.5v-4h6v4M8.5 6.5h.01M12 6.5h.01M15.5 6.5h.01M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01"/></svg></i>ที่ทำงาน</h4>
+          <div class="grid2">
+            <label>ห้อง<select name="room"></select></label>
+            <label>คอมพิวเตอร์<select name="pc"></select></label>
+          </div>
+          <label>โฟลเดอร์ทำงาน (ว่างไว้ = โฟลเดอร์ของโปรเจกต์)
+            <span class="path-row"><input name="workdir" placeholder="เช่น frontend หรือ D:/projects/other"><button type="button" class="btn small" id="agentBrowse">เลือก</button></span>
+          </label>
+        </section>
+
+        <fieldset class="looks" hidden>
+          <input type="hidden" name="suit"><input type="hidden" name="eyes"><input type="hidden" name="art"><input type="hidden" name="photo">
+          <label>เสื้อ<input type="color" name="shirt"></label>
+          <label>ผม<input type="color" name="hair"></label>
+          <label>ตัวละคร<select name="animal"></select></label>
+          <label><span data-skin-label>ผิว</span><input type="color" name="skin"></label>
+          <label>ทรงผม<select name="hairStyle"></select></label>
+          <label>ชุด<select name="outfit"></select></label>
+          <label>หมวก/หู<select name="acc"></select></label>
+          <label>แว่น<select name="eyewear"></select></label>
+          <label>หนวดเครา<select name="facial"></select></label>
+          <label>ที่คอ<select name="neck"></select></label>
+          <label>อื่นๆ<select name="extra"></select></label>
+        </fieldset>
+      </div>
+
+      <footer class="dlg-actions ag-foot">
+        <button type="button" class="btn danger ghost" id="dlgRemove">ลบพนักงาน</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="dlgCancel">ยกเลิก</button>
+        <button type="submit" class="btn primary">บันทึก</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- what a teammate is really sent -->
+  <dialog id="peekDialog" class="cmd peek">
+    <div class="cmd-head">
+      <div><span class="ag-eb">WHAT THE AI SEES</span><h2 id="peekTitle">ข้อความที่ส่งให้ AI</h2></div>
+      <button type="button" class="ag-x" id="peekClose" aria-label="ปิด">✕</button>
+    </div>
+    <div class="peek-body">
+      <p class="ag-hint">สร้างจากค่าที่<b>บันทึกแล้ว</b> ส่วนที่ไม่ได้แสดงที่นี่: system prompt ของ Claude Code, CLAUDE.md และ MEMORY.md ของโปรเจกต์ (Claude Code ใส่ให้เอง) และบันทึกส่งต่อ/ข้อความล่าสุดที่ระบบแนบตอนเริ่มบทสนทนาใหม่</p>
+      <section class="ag-sec"><h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14M2 20h3M13 20h9M10 12v.01"/><path d="M13 4.6v16.2a1 1 0 0 1-1.2 1L5 20V5.6a2 2 0 0 1 1.5-1.9l4-1A2 2 0 0 1 13 4.6z"/></svg></i>ตอนเริ่มบทสนทนา (ครั้งเดียว)<span class="ag-count" id="peekIntroSize"></span></h4><pre class="peek-pre" id="peekIntro"></pre></section>
+      <section class="ag-sec"><h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m22 7-8.97 5.7a1.9 1.9 0 0 1-2.06 0L2 7"/></svg></i>แนบไปกับทุกข้อความ<span class="ag-count" id="peekEachSize"></span></h4><pre class="peek-pre" id="peekEach"></pre></section>
+    </div>
+  </dialog>
+
+  <!-- saved commands: chips above the chat box -->
+  <dialog id="scDialog" class="cmd">
+    <div class="cmd-head">
+      <div><span class="ag-eb">SAVED COMMANDS</span><h2>คำสั่งที่บันทึกไว้</h2></div>
+      <button type="button" class="ag-x" id="scClose" aria-label="ปิด">✕</button>
+    </div>
+    <div class="cmd-wrap">
+      <aside class="cmd-side">
+        <ul class="cmd-list" id="scList"></ul>
+        <button type="button" class="btn small" id="scNew">คำสั่งใหม่</button>
+      </aside>
+      <form id="scForm" class="cmd-form" autocomplete="off">
+        <h4 id="scFormTitle">คำสั่งใหม่</h4>
+        <label>ชื่อปุ่ม<input name="label" required maxlength="40" placeholder="เช่น จัดระเบียบ CLAUDE.md"></label>
+        <div class="sc-who"><span class="sc-who-t">ใครใช้ได้ <small id="scWhoSum">ทุกคน</small></span><div class="sc-who-list" id="scWho"></div></div>
+        <label>ข้อความที่จะใส่ลงช่องแชท<textarea name="text" required maxlength="4000" rows="10" placeholder="ข้อความยาวๆ ที่ใช้บ่อย"></textarea></label>
+        <p class="ag-hint">ใช้แทนค่าได้: <b>{project}</b> = โฟลเดอร์โปรเจกต์ที่เปิดอยู่ · <b>{memory}</b> = โฟลเดอร์ memory ของโปรเจกต์นั้น · กดปุ่มแล้วข้อความจะเข้าช่องแชทให้ตรวจก่อนส่ง</p>
+        <div class="dlg-actions">
+          <button type="button" class="btn danger ghost" id="scDel" hidden>ลบ</button>
+          <span class="spacer"></span>
+          <button type="submit" class="btn primary">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- dressing room: dress a teammate or yourself -->
+  <dialog id="dressDialog" class="full dress" aria-labelledby="drTitle">
+    <div class="dr">
+      <aside class="dr-stage">
+        <div class="dr-eb">ห้องแต่งตัว</div>
+        <h2 id="drTitle"></h2>
+        <p class="dr-sum" id="drSum"></p>
+        <div class="dr-figure">
+          <svg class="dr-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12H100M0 27H100M0 42H100M0 57H100M0 72H100M0 87H100" vector-effect="non-scaling-stroke"></path></svg>
+          <img id="drFig" alt="ตัวอย่างตัวละคร">
+          <div class="dr-scan" id="drScan" aria-hidden="true"><b class="c1"></b><b class="c2"></b><b class="c3"></b><b class="c4"></b><i class="dr-beam"></i></div>
+          <p class="dr-scan-step" id="drScanStep" role="status"><span></span><small></small></p>
+        </div>
+        <div class="dr-seg" id="drDir"></div>
+        <div class="dr-row-lab">ดูในรูปแบบ</div>
+        <div class="dr-seg" id="drStyle"></div>
+        <div class="dr-tools">
+          <button type="button" class="btn ghost small" id="drRandom">สุ่มลุค</button>
+          <button type="button" class="btn ghost small" id="drReset">คืนค่าเดิม</button>
+        </div>
+      </aside>
+      <section class="dr-main">
+        <header class="dr-head">
+          <nav class="dr-tabs" id="drTabs" aria-label="หมวด"></nav>
+          <button type="button" class="set-x" id="drClose" aria-label="ปิด">✕</button>
+        </header>
+        <div class="dr-body" id="drBody"></div>
+        <footer class="dr-foot">
+          <span class="dr-changed" id="drChanged" hidden>มีการเปลี่ยนแปลง · กด "ใช้ลุคนี้" แล้วบันทึกฟอร์มอีกครั้ง</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn ghost" id="drCancel">ยกเลิก</button>
+          <button type="button" class="btn primary" id="drApply">ใช้ลุคนี้</button>
+        </footer>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- confirm / prompt (instead of the browser's) -->
+  <dialog id="askDialog" class="ask">
+    <div class="ask-icon" id="askIcon" aria-hidden="true">?</div>
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <input id="askInput" autocomplete="off" spellcheck="false" hidden>
+    <div class="dlg-actions"><button type="button" class="btn ghost" id="askCancel">ยกเลิก</button><button type="button" class="btn primary" id="askOk">ตกลง</button></div>
+  </dialog>
+
+  <!-- report a ticket back to the site it came from (app.js openReply) -->
+  <dialog id="replyDialog" class="reply-dlg">
+    <div class="dlg-head"><h2 id="replyTitle">แจ้งกลับเว็บต้นทาง</h2><button type="button" class="set-x" id="replyX" aria-label="ปิด">✕</button></div>
+    <p class="reply-note" id="replyNote"></p>
+    <textarea id="replyText" rows="12" spellcheck="false" aria-label="สรุปงานที่จะแจ้งกลับ"></textarea>
+    <div class="dlg-actions"><button type="button" class="btn ghost" id="replyCopy">คัดลอก</button><button type="button" class="btn primary" id="replyGo">วางในหน้างาน ↗</button></div>
+  </dialog>
+
+  <!-- image viewer -->
+  <dialog id="shotDialog" class="shotcmp"><header><b id="shotUrl"></b><span class="spacer"></span><span class="shot-hint">ลากเส้นเพื่อเทียบ · ซ้าย = ก่อน ขวา = หลัง</span><button type="button" class="set-x" id="shotClose" aria-label="ปิด">✕</button></header><div class="shot-stage" id="shotStage"><div class="shot-in"><img id="shotAfter" alt="หลังแก้"><div class="shot-before"><img id="shotBefore" alt="ก่อนแก้"></div><i class="shot-line"></i></div></div></dialog>
+  <dialog id="imgDialog" class="imgview"><img id="imgFull" alt=""><button type="button" class="set-x" id="imgClose" aria-label="ปิด">✕</button></dialog>
+
+  <!-- project guide (CLAUDE.md) -->
+  <dialog id="guideDialog" class="xwide guide">
+    <div class="dlg-head">
+      <div class="gd-title"><h2>คู่มือโปรเจกต์</h2><span id="guideProject"></span></div>
+      <span class="spacer"></span>
+      <div class="seg" role="group" aria-label="มุมมอง" id="guideViews"><button type="button" data-v="edit" aria-pressed="true">แก้ไข</button><button type="button" data-v="preview" aria-pressed="false">ดูตัวอย่าง</button></div>
+      <button type="button" class="set-x" id="guideClose" aria-label="ปิด">✕</button>
+    </div>
+    <p class="guide-note">พนักงานทุกคนอ่านไฟล์นี้เองทุกครั้งที่เริ่มงาน แก้แล้วมีผลกับงานถัดไป ใส่สิ่งที่อยากให้รู้เสมอ: โปรเจกต์ทำอะไร วิธีรันและเทสต์ กฎของทีม ข้อห้าม <code id="guidePath"></code></p>
+    <div class="guide-tools">
+      <button type="button" class="btn small ghost" id="guideTemplate">ใส่แม่แบบ</button>
+      <span class="spacer"></span>
+      <span class="gt-label">ให้พนักงานช่วยเขียนจากโค้ดจริง</span>
+      <select id="guideAgent" aria-label="พนักงาน"></select>
+      <button type="button" class="btn small" id="guideDraft">สั่งร่าง</button>
+    </div>
+    <textarea id="guideText" spellcheck="false" placeholder="ยังไม่มีคู่มือ กด &quot;ใส่แม่แบบ&quot; หรือให้พนักงานช่วยร่างจากโค้ดจริง"></textarea>
+    <div class="guide-preview" id="guidePreview" hidden></div>
+    <div class="dlg-actions"><span class="guide-meta" id="guideMeta"></span><span class="spacer"></span><button type="button" class="btn ghost" id="guideCancel">ยกเลิก</button><button type="button" class="btn primary" id="guideSave">บันทึก</button></div>
+  </dialog>
+
+  <!-- ticket -->
+  <dialog id="ticketDialog">
+    <form id="ticketForm" autocomplete="off">
+      <div class="dlg-head"><h2 id="ticketDlgTitle">งานใหม่</h2></div>
+      <label>หัวข้อ<input name="title" required maxlength="140" placeholder="เช่น ทำหน้า login พร้อมจำรหัสผ่าน"></label>
+      <label>รายละเอียด<textarea name="detail" rows="5" placeholder="ต้องการอะไร เงื่อนไขที่ต้องผ่าน ไฟล์ที่เกี่ยวข้อง"></textarea></label>
+      <label>ลิงก์งาน (ไว้ลงชั่วโมง ไม่ใส่ก็ได้)<input name="link" type="url" maxlength="300" spellcheck="false" placeholder="https://tasks.example.com/task/…?task_id=…"></label>
+      <div class="grid2">
+        <label>คนรับผิดชอบ<select name="assignee"></select></label>
+        <label>ความสำคัญ<select name="priority"><option value="high">ด่วน</option><option value="normal" selected>ปกติ</option><option value="low">ไม่รีบ</option></select></label>
+      </div>
+      <label>ทำต่อจากงาน<select name="after"></select></label>
+      <label class="check" id="ticketStartRow"><input type="checkbox" name="start" checked> สั่งให้เริ่มทำทันที</label>
+      <p class="dlg-note" id="ticketChainNote" hidden></p>
+      <label class="check"><input type="checkbox" name="planFirst"> ขอดูแผนก่อนลงมือ (อนุมัติแล้วค่อยแก้ไฟล์)</label>
+      <p class="t-model" id="ticketModelHint" hidden></p>
+      <div class="dlg-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="ticketCancel">ยกเลิก</button>
+        <button type="submit" class="btn primary" id="ticketSave">สร้างงาน</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- meeting -->
+  <dialog id="meetingDialog">
+    <form id="meetingForm" autocomplete="off">
+      <div class="dlg-head"><h2>เรียกประชุม</h2></div>
+      <div class="presets" id="meetingPresets"></div>
+      <label>เรื่อง<input name="title" required maxlength="100" placeholder="เช่น วางแผนสปรินต์"></label>
+      <label>วาระ / สิ่งที่อยากได้จากที่ประชุม<textarea name="agenda" rows="3" placeholder="เช่น อัปเดตงานของแต่ละคน และตกลงว่าจะปล่อยอะไรสัปดาห์นี้"></textarea></label>
+      <fieldset><legend>ผู้เข้าประชุม</legend><div class="attendees" id="attendeeList"></div></fieldset>
+      <label class="check"><input type="checkbox" name="autoStart"> สั่งงานจากข้อสรุปให้เริ่มทำทันที</label>
+      <p class="dlg-note">แต่ละคนพูดตามลำดับ แล้วหัวหน้าทีมสรุปและแตกเป็นงาน ระหว่างประชุมไม่มีใครแก้ไฟล์</p>
+      <div class="dlg-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="meetingCancel">ยกเลิก</button>
+        <button type="submit" class="btn primary">เริ่มประชุม</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- projects -->
+  <dialog id="projectDialog" class="wide pjx">
+    <div class="dlg-head"><div class="pjx-title"><h2>เลือกโปรเจกต์</h2><p class="dlg-note">ทั้งทีมย้ายไปทำงานในโฟลเดอร์ของโปรเจกต์ที่เลือก งาน ประชุม และความจำของพนักงานแยกกันต่อโปรเจกต์</p></div><span class="spacer"></span><button type="button" class="btn small" id="newProjectBtn">เพิ่มโปรเจกต์</button></div>
+    <ul class="project-list" id="projectList"></ul>
+    <form id="projectForm" class="project-form pf" autocomplete="off" hidden>
+      <div class="pf-head">
+        <span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+        <div><h3 id="projectFormTitle">เพิ่มโปรเจกต์</h3><p class="pf-sub">โฟลเดอร์งาน, server ที่รันได้, เทสต์ และลิงก์ลงชั่วโมงของโปรเจกต์นี้</p></div>
+      </div>
+      <div class="pf-grid">
+        <div class="pf-col">
+          <section class="pf-sec">
+            <header class="pf-sh"><b>ข้อมูลโปรเจกต์</b></header>
+            <label>ชื่อโปรเจกต์<input name="name" required maxlength="60" placeholder="เช่น ร้านค้าออนไลน์"></label>
+            <label>โฟลเดอร์<span class="path-row"><input name="workspace" required placeholder="เช่น D:/projects/my-shop"><button type="button" class="btn small" id="projectBrowse">เลือก</button></span></label>
+            <label class="check pf-check"><input type="checkbox" name="create" class="switch"><span>สร้างโฟลเดอร์ให้ ถ้ายังไม่มี</span></label>
+          </section>
+          <section class="pf-sec">
+            <header class="pf-sh"><b>ทดสอบ (CI)</b><small>ไม่บังคับ</small></header>
+            <label>คำสั่งทดสอบ<input name="testCommand" maxlength="300" spellcheck="false" placeholder="เช่น npm test · ว่างไว้ = ไม่มีเทสต์"></label>
+            <p class="field-note" id="testCmdNote" hidden>ตั้งคำสั่งทดสอบได้จากคอมเท่านั้น เพราะเป็นคำสั่งที่รันบนเครื่องโดยตรง</p>
+            <label class="check pf-check"><input type="checkbox" name="autoTest" class="switch" checked><span>รันเทสต์ให้เองหลังพนักงานแก้ไฟล์<small>ไฟบนเสาเทสต์ในออฟฟิศเปลี่ยนสีตามผล</small></span></label>
+          </section>
+          <section class="pf-sec">
+            <header class="pf-sh"><b>Log work</b><small>ไม่บังคับ</small></header>
+            <label>ลิงก์งานของโปรเจกต์<input name="taskLink" type="url" maxlength="300" spellcheck="false" placeholder="https://tasks.example.com/task/…?task_id=…"></label>
+            <p class="field-note">ใช้ตอนลงชั่วโมง เมื่องานนั้นไม่มีลิงก์ของตัวเอง</p>
+          </section>
+        </div>
+        <section class="pf-sec pf-srv">
+          <header class="pf-sh"><b>Server ของโปรเจกต์</b><small>api, web … ที่อยู่ในโฟลเดอร์นี้</small><span class="spacer"></span><button type="button" class="btn small" id="runGuess" title="ดูโฟลเดอร์ย่อยแล้วเติมทุก service ให้">เดาให้จากโฟลเดอร์</button></header>
+          <div id="svcRows" class="svc-rows"></div>
+          <button type="button" class="svc-add" id="svcAdd">เพิ่ม service</button>
+          <p class="field-note" id="runNote">พอร์ตส่งเป็น env <code>PORT</code> และแทน <code>{port}</code> ในคำสั่ง · ว่างไว้ = ใช้พอร์ตที่แอปตั้งเอง (.env)</p>
+        </section>
+      </div>
+      <div class="dlg-actions pf-foot">
+        <button type="button" class="btn ghost" id="projectFormCancel">ยกเลิก</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn" value="save">บันทึก</button>
+        <button type="submit" class="btn primary" value="activate">บันทึกและใช้เลย</button>
+      </div>
+    </form>
+    <div class="dlg-actions" id="projectFooter"><span class="spacer"></span><button type="button" class="btn ghost" id="projectClose">ปิด</button></div>
+  </dialog>
+
+  <!-- folder picker -->
+  <dialog id="folderDialog" class="wide">
+    <div class="dlg-head"><h2>เลือกโฟลเดอร์</h2></div>
+    <div class="path-row">
+      <button type="button" class="btn small" id="fdUp">ขึ้นบน</button>
+      <input id="fdPath" aria-label="ที่อยู่โฟลเดอร์" spellcheck="false">
+      <button type="button" class="btn small" id="fdGo">ไป</button>
+    </div>
+    <div class="fd-quick" id="fdQuick"></div>
+    <ul class="fd-list" id="fdList"></ul>
+    <p class="fd-info" id="fdInfo"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" id="fdNew">สร้างโฟลเดอร์ใหม่</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" id="fdCancel">ยกเลิก</button>
+      <button type="button" class="btn primary" id="fdPick">เลือกโฟลเดอร์นี้</button>
+    </div>
+  </dialog>
+
+  <!-- settings -->
+  <dialog id="settingsDialog" class="settings">
+    <form id="settingsForm" autocomplete="off" novalidate>
+      <nav class="set-nav" id="setNav" aria-label="หมวดตั้งค่า"><div class="set-nav-h">ตั้งค่า</div></nav>
+      <div class="set-main">
+        <header class="set-head">
+          <div><h2 id="setTitle"></h2><p id="setDesc"></p></div>
+          <button type="button" class="set-x" id="settingsX" aria-label="ปิด">✕</button>
+        </header>
+        <div class="set-body" id="setBody">
+
+      <section class="set-sec" data-sec="me" data-group="ตัวคุณ" data-icon="👤" data-title="ตัวคุณ" data-desc="ชื่อและหน้าตาของคุณในออฟฟิศ">
+        <div class="set-card">
+          <label>ภาษา (Language)<select name="lang" data-notr></select></label>
+        </div>
+        <div class="set-card me-card">
+          <img class="dlg-av big" id="meAvatar" alt="">
+          <div class="me-fields">
+            <label>ชื่อที่พนักงานเรียก<input name="playerName" maxlength="30" placeholder="เช่น พี่เก่ง"></label>
+            <button type="button" class="look-pick" id="meLookBtn">
+          <span class="lp-fig"><img id="meFigure" alt=""></span>
+          <span class="lp-text"><span class="lp-eb">ห้องแต่งตัว</span><b>หน้าตาและการแต่งตัว</b><span class="lp-sum" id="meLookSum"></span></span>
+          <span class="lp-go">แต่งตัวละคร <span aria-hidden="true">›</span></span>
+        </button>
+            <fieldset class="looks compact" hidden>
+              <input type="hidden" name="pSuit"><input type="hidden" name="pEyes"><input type="hidden" name="pArt"><input type="hidden" name="pPhoto">
+              <label>เสื้อ<input type="color" name="pShirt"></label>
+              <label>ผม<input type="color" name="pHair"></label>
+              <label>ตัวละคร<select name="pAnimal"></select></label>
+              <label><span data-skin-label>ผิว</span><input type="color" name="pSkin"></label>
+              <label>ทรงผม<select name="pHairStyle"></select></label>
+              <label>ชุด<select name="pOutfit"></select></label>
+              <label>หมวก/หู<select name="pAcc"></select></label>
+              <label>แว่น<select name="pEyewear"></select></label>
+              <label>หนวดเครา<select name="pFacial"></select></label>
+              <label>ที่คอ<select name="pNeck"></select></label>
+              <label>อื่นๆ<select name="pExtra"></select></label>
+            </fieldset>
+            <label>รูปแบบตัวละครทั้งออฟฟิศ<select name="charStyle"><option value="film">หนังแอนิเมชัน ตากลม แสงนุ่ม</option><option value="normal">ปกติ (สัดส่วนคน)</option><option value="chibi">Chibi หัวโต ตาโต</option><option value="formal">ทางการ ชุดสูท</option><option value="anime">อนิเมะ ตาโต ลงเงาแบบการ์ตูน</option></select></label>
+            <label>แบบออฟฟิศ<select name="officeLook"><option value="canopy">The Canopy · ไม้ซีดาร์ วิวป่า</option><option value="waterline">Waterline · ไม้ซีด ทะเลสาบ</option><option value="foundry">The Foundry · อิฐ เหล็กแดง</option><option value="lantern">The Lantern · หลากสี ยามค่ำ</option><option value="classic">แบบเดิม · หินอ่อน ทะเลเมฆ</option></select></label>
+            <label>รอบตึก<select name="officeSurround"><option value="">ตึกสูงกลางเมือง (แบบเดิม)</option><option value="zen">สวนญี่ปุ่น · กรวด บ่อปลา ซากุระ</option></select></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="office" data-icon="🏢" data-title="ออฟฟิศ" data-desc="ชื่อออฟฟิศและห้องของแต่ละแผนก">
+        <div class="set-card">
+          <label>ชื่อออฟฟิศ<input name="officeName" maxlength="60"></label>
+        </div>
+        <div class="set-card">
+          <div class="set-card-h">ห้องแผนก</div>
+          <p class="set-hint">เปลี่ยนชื่อ สีพื้น เพิ่มหรือลบได้ คนในห้องที่ถูกลบจะย้ายไปห้องแรก ห้องประชุม แพนทรี เลานจ์ และห้องหัวหน้ามีให้เสมอ</p>
+          <ul class="room-list" id="roomList"></ul>
+          <button type="button" class="btn small ghost" id="addRoomBtn">เพิ่มห้อง</button>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="model" data-group="พนักงาน AI" data-icon="🧠" data-title="โมเดลและค่าใช้จ่าย" data-desc="ค่าเริ่มต้นที่ทุกคนใช้ ตั้งแยกรายคนได้ในแชท (ปุ่ม ⋯)">
+        <div class="set-card">
+          <div class="grid2">
+            <label>โมเดลเริ่มต้น<select name="model"></select></label>
+            <label>Effort เริ่มต้น<select name="effort"></select></label>
+          </div>
+          <label class="custom-model" hidden>ชื่อโมเดล<input name="modelCustom" placeholder="เช่น claude-sonnet-5-5"></label>
+        </div>
+        <div class="set-card">
+          <div class="grid2">
+            <label>คุยในแชท<select name="mfChat"></select></label>
+            <label>ทำงาน (ticket)<select name="mfWork"></select></label>
+            <label>วางแผนก่อนลงมือ<select name="mfPlan"></select></label>
+            <label>ประชุมและขออัปเดต<select name="mfLight"></select></label>
+            <label>งานที่หัวหน้าทีมแบ่งมา และ QA ตรวจ<select name="mfSub"></select></label>
+          </div>
+          <p class="set-hint">โมเดลตามประเภทงาน ถ้าตั้งไว้จะใช้แทนโมเดลรายคน บทสนทนาที่ยาวเกิน 50k tokens จะใช้โมเดลเดิมต่อ เพราะเปลี่ยนโมเดลแล้วแคชหาย ต้องอ่านบทสนทนาใหม่ทั้งหมดซึ่งแพงกว่า</p>
+        </div>
+        <div class="set-card rows">
+          <label class="set-row"><span class="sr-text"><b>ประชุมและขออัปเดตใช้ effort ต่ำ</b><small>ประหยัด usage งานจริงยังใช้ effort ตามที่ตั้ง</small></span><input type="checkbox" class="switch" name="cheapMeetings"></label>
+          <label class="set-row"><span class="sr-text"><b>เริ่มบทสนทนาใหม่เมื่อแคชหมด</b><small>คุยต่อหลังเว้นเกิน 1 ชม. กับบทสนทนายาว (40k tokens ขึ้นไป) จะเริ่มใหม่พร้อมข้อความล่าสุดแทน ไม่ต้องเขียนบทสนทนาเดิมลงแคชใหม่ทั้งหมด ประหยัดได้รอบละราว $0.3–1.2 บน Opus ปิด = คุยต่อเหมือนใน terminal</small></span><input type="checkbox" class="switch" name="coldReset"></label>
+          <label class="set-row"><span class="sr-text"><b>สรุปบทสนทนาให้เองเมื่อยาว</b><small>ค่าเริ่มต้นปิด เปิดแล้วบทสนทนาเกิน 160k tokens จะสรุปหลังตอบ แต่ละครั้งอ่านน้อยลง แลกกับรายละเอียดหาย งานต่อเนื่องอาจต้องอ่านไฟล์เดิมซ้ำและแพงกว่า</small></span><input type="checkbox" class="switch" name="autoCompact"></label>
+          <label class="set-row"><span class="sr-text"><b>โหมด Caveman (ตอบสั้นมาก)</b><small>พนักงานเลือกตอบเฉพาะสาระสำคัญ ไม่เกิน 5 บรรทัด ข้อสรุปก่อน ตามด้วยเรื่องสำคัญสุดไม่เกิน 3 ข้อ รายละเอียด path และโค้ดถามต่อได้ เรื่องร้ายแรงและคำเตือนยังบอกเสมอ ไม่ใช้กับการโทร คุยด้วยเสียง และแผนรออนุมัติ</small></span><input type="checkbox" class="switch" name="caveman"></label>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="perm" data-icon="🛡️" data-title="สิทธิ์" data-desc="พนักงานทำอะไรได้เอง และอะไรต้องถามคุณก่อน">
+        <div class="set-card">
+          <label>สิทธิ์ของพนักงาน
+            <select name="permissionMode">
+              <option value="acceptEdits">แก้ไฟล์ได้เลย (แนะนำ)</option>
+              <option value="default">อ่านอย่างเดียว เว้นแต่อยู่ในรายการอนุญาต</option>
+              <option value="plan">วางแผนอย่างเดียว ไม่แก้ไฟล์</option>
+              <option value="bypassPermissions">ทำได้ทุกอย่าง รวมถึงรันคำสั่งใดก็ได้</option>
+            </select>
+          </label>
+          <p class="field-note" id="permNote"></p>
+        </div>
+        <div class="set-card rows">
+          <label class="set-row"><span class="sr-text"><b>ถามก่อนใช้คำสั่งที่ยังไม่อนุญาต</b><small>ขึ้นการ์ดขออนุญาตที่มุมจอ กดอนุญาตได้ทันที</small></span><input type="checkbox" class="switch" name="askPermission"></label>
+          <label class="set-row"><span class="sr-text"><b>ให้พนักงานใช้ Chrome ได้ (Claude in Chrome)</b><small>เปิดเว็บ กดปุ่ม กรอกฟอร์มใน Chrome ของคุณ เช่น ลง log work ต้องติดตั้ง extension Claude และล็อกอินเว็บไว้ก่อน (เพิ่ม tokens ทุกงาน)</small></span><input type="checkbox" class="switch" name="chrome"></label>
+        </div>
+        <div class="set-card">
+          <label>คำสั่งที่อนุญาตให้รันเองได้ <small class="lbl-sub">บรรทัดละหนึ่งรายการ</small><textarea name="allowedTools" rows="4" spellcheck="false" placeholder="Bash(npm test:*)&#10;Bash(npm run build)&#10;Bash(git:*)"></textarea></label>
+          <p class="set-hint">กด "อนุญาตตลอด" บนการ์ดขออนุญาต ก็จะเพิ่มเข้ามาที่นี่ให้เอง</p>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="flow" data-icon="🤝" data-title="ขั้นตอนทำงาน" data-desc="ขั้นที่งานต้องผ่านก่อนลงมือและก่อนถึงคุณ">
+        <div class="set-card rows">
+          <label class="set-row"><span class="sr-text"><b>งานใหม่ให้ส่งแผนก่อนลงมือ</b><small>ค่าเริ่มต้นของช่อง "ขอดูแผนก่อนลงมือ" ตอนสร้างงาน</small></span><input type="checkbox" class="switch" name="planFirst"></label>
+          <label class="set-row"><span class="sr-text"><b>ถามก่อนทำเมื่องานไม่ชัด</b><small>พนักงานส่งคำถามมาให้ตอบก่อนลงมือ แทนการเดาแล้วทำผิดทาง</small></span><input type="checkbox" class="switch" name="askFirst"></label>
+          <label class="set-row"><span class="sr-text"><b>ให้ QA ตรวจก่อนถึงคุณ</b><small>งานที่แก้ไฟล์จะให้คนตำแหน่ง QA/Reviewer อ่านก่อน ส่งกลับแก้ได้ 1 รอบ (ใช้ tokens เพิ่มต่องาน)</small></span><input type="checkbox" class="switch" name="peerReview"></label>
+          <label class="set-row"><span class="sr-text"><b>อนุมัติการแบ่งงานก่อน</b><small>หัวหน้าทีมเสนอว่าจะให้ใครทำอะไร คุณเลือกงาน เปลี่ยนคน และเลือกว่าให้ QA ตรวจงานไหน แล้วค่อยเริ่ม</small></span><input type="checkbox" class="switch" name="approveSplit"></label>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="auto" data-icon="⏰" data-title="อัตโนมัติตามเวลา" data-desc="สิ่งที่ออฟฟิศทำเองตามช่วงเวลาของวัน">
+        <div class="set-card rows">
+          <label class="set-row"><span class="sr-text"><b>Standup ตอนเช้า</b><small>เปิดแอปครั้งแรกของวัน หัวหน้าทีมเดินมาสรุปงานที่เสร็จ ค้าง และรอคุณ (ไม่ใช้ token)</small></span><input type="checkbox" class="switch" name="standupOn"></label>
+          <label class="set-row"><span class="sr-text"><b>สรุปเลิกงาน</b><small>ช่วง 17:40–18:00 หัวหน้าทีมเดินมาสรุปว่าวันนี้เสร็จอะไร อะไรค้าง พรุ่งนี้มีนัดอะไร แล้วทุกคนโบกมือลา (ไม่ใช้ token)</small></span><input type="checkbox" class="switch" name="wrapOn"></label>
+        </div>
+        <div class="set-card">
+          <label class="set-row"><span class="sr-text"><b>ล้างบทสนทนาที่แคชหมดอัตโนมัติ</b><small>ในช่วงเวลาที่ตั้ง บทสนทนาที่ไม่ได้คุยเกิน 1 ชม. จะเริ่มใหม่ให้เอง เพราะแคชหมดแล้ว ถ้าคุยต่อต้องอ่านบทสนทนาเดิมใหม่ทั้งหมด (บทสนทนายาวเสียราว $0.3–1 ต่อครั้งบน Opus) ไม่แตะคนที่กำลังทำงานหรือมีคิว</small></span><input type="checkbox" class="switch" name="nightOn"></label>
+          <div class="grid2 night-times">
+            <label>เริ่มล้างตั้งแต่<input type="time" name="nightFrom" step="300"></label>
+            <label>ถึง (ของวันถัดไปถ้าเลยเที่ยงคืน)<input type="time" name="nightUntil" step="300"></label>
+          </div>
+          <p class="set-hint" id="nightNote"></p>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="cal" data-group="การเชื่อมต่อ" data-icon="🔗" data-title="แอปที่เชื่อม" data-desc="ปฏิทิน Outlook และ editor ที่ใช้เปิดโค้ด">
+        <div class="set-card">
+          <div class="set-card-h">ปฏิทิน Outlook</div>
+          <p class="set-status" id="calStatus"></p>
+          <label>ลิงก์ ICS ของปฏิทิน<input name="calUrl" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics"></label>
+          <details class="howto">
+            <summary>หาลิงก์ ICS จาก Outlook ยังไง</summary>
+            <ol>
+              <li>เปิด Outlook บนเว็บ (outlook.office.com) ด้วยบัญชีที่ทำงาน</li>
+              <li>ตั้งค่า (ไอคอนฟันเฟือง) → ปฏิทิน → ปฏิทินที่แชร์ (Shared calendars)</li>
+              <li>ในหัวข้อ เผยแพร่ปฏิทิน (Publish a calendar) เลือกปฏิทิน และสิทธิ์ "ดูชื่อเรื่องและสถานที่ได้" แล้วกด เผยแพร่</li>
+              <li>คัดลอกลิงก์ <b>ICS</b> (ไม่ใช่ HTML) มาวางในช่องด้านบน</li>
+            </ol>
+            <p>ใครมีลิงก์นี้จะเห็นนัดของคุณได้ เก็บไว้ในเครื่องนี้เท่านั้น ถ้าไม่มีหัวข้อเผยแพร่ แปลว่าบริษัทปิดไว้ ต้องให้ IT เปิดให้ หรือใช้ Microsoft Graph แทน</p>
+          </details>
+        </div>
+        <div class="set-card">
+          <div class="grid2">
+            <label>ดึงนัดล่วงหน้า<select name="calDays"><option value="3">3 วัน</option><option value="7">7 วัน</option><option value="14">14 วัน</option></select></label>
+            <label>ซิงค์ทุก<select name="calRefresh"><option value="5">5 นาที</option><option value="10">10 นาที</option><option value="30">30 นาที</option></select></label>
+          </div>
+          <button type="button" class="btn small ghost danger" id="calDisconnect" hidden>เลิกเชื่อมปฏิทิน</button>
+        </div>
+        <div class="set-card">
+          <div class="set-card-h">Editor</div>
+          <label>คำสั่งเปิด editor<input name="editorCommand" placeholder="code"></label>
+          <p class="set-hint">ใช้กับปุ่ม "เปิด VS Code" เช่น <code>code</code> หรือ <code>cursor</code></p>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="mail" data-icon="✉️" data-title="อีเมลแจ้งเตือน" data-desc="ส่งอีเมลเมื่อพนักงานรอคุณอนุญาตคำสั่งนานเกินไป">
+        <div class="set-card" id="mailCard">
+          <label class="set-row"><span class="sr-text"><b>ส่งอีเมลเตือน</b><small>เมื่อพนักงานขออนุญาตคำสั่งแล้วคุณยังไม่ตอบ (ไม่ตอบใน 15 นาที ระบบไม่อนุญาตให้เอง), งานติดปัญหา และงานรอตรวจค้างนาน</small></span><input type="checkbox" class="switch" id="mailOn"></label>
+          <div class="grid2">
+            <label>ส่งถึง<input id="mailTo" type="email" spellcheck="false" autocomplete="off" placeholder="you@gmail.com"></label>
+            <label>รออนุญาตเกิน<select id="mailDelay"><option value="3">3 นาที</option><option value="5">5 นาที</option><option value="10">10 นาที</option><option value="12">12 นาที</option></select></label>
+          </div>
+          <div class="grid2 mail-more">
+            <label class="set-row mail-chk"><span class="sr-text"><b>ส่งเมื่องานติดปัญหา</b><small>พนักงานรายงานว่าทำต่อไม่ได้ ส่งทันทีหนึ่งฉบับต่องาน</small></span><input type="checkbox" class="switch" id="mailBlocked"></label>
+            <label>งานรอตรวจค้างเกิน<select id="mailReview"><option value="0">ไม่ต้องส่ง</option><option value="30">30 นาที</option><option value="60">1 ชั่วโมง</option><option value="120">2 ชั่วโมง</option><option value="240">4 ชั่วโมง</option></select></label>
+          </div>
+          <div class="grid2">
+            <label>Gmail ที่ใช้ส่ง<input id="mailUser" type="email" spellcheck="false" autocomplete="off" placeholder="you@gmail.com"></label>
+            <label>App Password ของ Gmail<input id="mailPass" type="password" spellcheck="false" autocomplete="new-password" placeholder="16 ตัวอักษร"></label>
+          </div>
+          <p class="set-status" id="mailStatus"></p>
+          <div class="mail-acts"><button type="button" class="btn small primary" id="mailSave">บันทึก</button><button type="button" class="btn small ghost" id="mailTest">ส่งอีเมลทดสอบ</button></div>
+          <details class="howto">
+            <summary>สร้าง App Password ของ Gmail ยังไง</summary>
+            <ol>
+              <li>เปิด myaccount.google.com → ความปลอดภัย แล้วเปิด <b>การยืนยันแบบ 2 ขั้นตอน</b> ก่อน</li>
+              <li>ค้นหา "App passwords" (รหัสผ่านสำหรับแอป) ในช่องค้นหาของบัญชี Google</li>
+              <li>ตั้งชื่อว่า Deskside Office แล้วกดสร้าง จะได้รหัส 16 ตัว นำมาวางในช่องด้านบน</li>
+            </ol>
+            <p>รหัสเก็บไว้ในไฟล์ data/mail.json บนคอมนี้เท่านั้น ไม่ถูกส่งไปหน้าเว็บหรือมือถือ ใช้รหัส Gmail ปกติไม่ได้</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="mobile" data-icon="📱" data-title="มือถือ" data-desc="ติดตั้งเป็นแอป และสั่งงานจากมือถือทั้งในบ้านและนอกบ้าน">
+        <div class="set-card" id="installSection" hidden>
+          <div class="set-card-h">ติดตั้งเป็นแอปเต็มจอ</div>
+          <div id="installBody"></div>
+        </div>
+        <div class="set-card" id="remoteSection">
+          <div class="set-card-h">ใน Wi-Fi เดียวกัน</div>
+          <div class="rows">
+            <label class="set-row"><span class="sr-text"><b>เปิดให้มือถือเข้าได้</b><small>สแกน QR ด้านล่างด้วยกล้องมือถือ</small></span><input type="checkbox" class="switch" id="remoteEnabled"></label>
+            <label class="set-row"><span class="sr-text"><b>ไม่ให้คอมหลับ</b><small>ระหว่างที่เปิดให้มือถือเข้าได้</small></span><input type="checkbox" class="switch" id="remoteAwake"></label>
+          </div>
+          <div id="remoteBody"></div>
+        </div>
+        <div class="set-card">
+          <div class="set-card-h">นอกบ้าน ผ่าน Tailscale</div>
+          <p class="set-hint" style="margin: 0 0 12px">เปิดแอปจากมือถือได้ทุกที่ผ่าน https เฉพาะเครื่องที่ล็อกอิน Tailscale บัญชีเดียวกับคอมนี้</p>
+          <div class="rows">
+            <label class="set-row"><span class="sr-text"><b>เปิดลิงก์ https ให้มือถือ</b><small id="tsSub">tailscale serve</small></span><input type="checkbox" class="switch" id="tsServe"></label>
+          </div>
+          <div id="tsBody"></div>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="lock" data-icon="🔐" data-title="ล็อกหน้าจอ" data-desc="PIN, Windows Hello / Face ID และการล็อกอัตโนมัติ งานของพนักงานทำต่อระหว่างล็อก">
+        <div id="lockSet"><p class="hint">กำลังโหลด…</p></div>
+      </section>
+
+      <section class="set-sec" data-sec="display" data-group="เครื่องนี้" data-icon="🖥️" data-title="การแสดงผล" data-desc="ความลื่นของภาพและบรรยากาศ บันทึกแยกต่อเครื่อง">
+        <div class="set-card">
+          <label>โหมด
+            <select name="quality">
+              <option value="smooth">ลื่นที่สุด (คมสุด, ใช้เครื่องมากสุด)</option>
+              <option value="balanced">สมดุล (แนะนำ)</option>
+              <option value="saver">ประหยัดเครื่อง</option>
+            </select>
+          </label>
+          <p class="field-note" id="qualityNote"></p>
+        </div>
+        <div class="set-card">
+          <label>สภาพอากาศบนโอลิมปัส
+            <select name="weather">
+              <option value="auto">เปลี่ยนเองทุก 3 ชั่วโมง</option>
+              <option value="clear">ฟ้าใส แสงทอง</option>
+              <option value="mist">หมอกเมฆ</option>
+              <option value="storm">พายุ สายฟ้าของซุส</option>
+            </select>
+          </label>
+        </div>
+        <div class="set-card">
+          <label class="set-row"><span class="sr-text"><b>แสดง FPS มุมจอ</b><small>ไว้ดูว่าเครื่องลื่นแค่ไหน</small></span><input type="checkbox" class="switch" name="showFps"></label>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="sound" data-icon="🔔" data-title="เสียงและแจ้งเตือน" data-desc="เสียงในออฟฟิศ และการเด้งเตือนเมื่อมีงานรอคุณ บันทึกแยกต่อเครื่อง">
+        <div class="set-card">
+          <label class="set-row"><span class="sr-text"><b>เสียงแจ้งเตือน</b><small>ดังเบาๆ ตอนงานเสร็จ ขออนุญาต ส่งแผน และเริ่มประชุม</small></span><input type="checkbox" class="switch" name="sfx"></label>
+        </div>
+        <div class="set-card">
+          <label class="set-row"><span class="sr-text"><b>เพลงคลอเบาๆ</b><small>พิณกับเสียงประสานแบบเมดิเตอร์เรเนียน แต่งสดทุกครั้ง ไม่ซ้ำ เบาลงเองตอนพนักงานพูด</small></span><input type="checkbox" class="switch" name="musicOn"></label>
+          <label class="vol-row"><span>ความดัง</span><input type="range" name="musicVol" min="0" max="100" step="1"></label>
+        </div>
+        <div class="set-card">
+          <label class="set-row"><span class="sr-text"><b>เสียงบรรยากาศ</b><small>ออฟฟิศ: แอร์ ลม คีย์บอร์ดตอนพนักงานพิมพ์โค้ด · หมู่บ้าน: น้ำพุ (ดังขึ้นเมื่อเดินใกล้) นก จิ้งหรีดตอนกลางคืน ฝนตอนพายุ</small></span><input type="checkbox" class="switch" name="ambOn"></label>
+          <label class="vol-row"><span>ความดัง</span><input type="range" name="ambVol" min="0" max="100" step="1"></label>
+        </div>
+        <div class="set-card">
+          <label class="set-row"><span class="sr-text"><b>แจ้งเตือนบนเดสก์ท็อป</b><small>เด้งที่มุมจอเมื่อสลับไปทำอย่างอื่นอยู่</small></span><input type="checkbox" class="switch" name="notify"></label>
+        </div>
+        <div class="set-card" id="pushCard">
+          <label class="set-row"><span class="sr-text"><b>แจ้งเตือนบนมือถือ (push)</b><small>เด้งแม้ปิดแอปอยู่ เมื่อมีงานรอตรวจ ขออนุญาต ถามคำถาม หรือเทสต์พัง เฉพาะตอนไม่มีใครใช้ออฟฟิศอยู่ ตอบคำขออนุญาตจากแจ้งเตือนได้เลย</small></span><input type="checkbox" class="switch" id="pushOn"></label>
+          <p class="field-note" id="pushNote"></p>
+          <ul class="push-subs" id="pushSubs"></ul>
+          <button type="button" class="btn small" id="pushTest" hidden>ส่งแจ้งเตือนทดสอบ</button>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="voice" data-icon="🎙️" data-title="สั่งงานด้วยเสียง" data-desc="เดินไปใกล้พนักงานแล้วกด V ค้างไว้ระหว่างพูด หรือกดปุ่มไมค์ในแชท">
+        <div class="set-card">
+          <label>ภาษาที่พูด
+            <select name="voiceLang" data-notr><option value="th-TH">ไทย</option><option value="en-US">English</option></select>
+          </label>
+          <p class="field-note" id="voiceNote"></p>
+        </div>
+        <div class="set-card rows">
+          <label class="set-row"><span class="sr-text"><b>ส่งทันทีเมื่อพูดจบ</b><small>ไม่ต้องกดส่งเอง</small></span><input type="checkbox" class="switch" name="voiceAuto"></label>
+          <label class="set-row"><span class="sr-text"><b>คุยด้วยเสียง</b><small>กดปุ่มไมค์ในแชทค้างไว้: พูดแล้วหยุด ระบบส่งเอง พนักงานพูดตอบ แล้วฟังคุณต่อ</small></span><input type="checkbox" class="switch" name="talkOn"></label>
+          <label class="set-row"><span class="sr-text"><b>พนักงานพูดตอบ</b><small>ข้อความที่คุณพูดสั่ง พนักงานจะอ่านคำตอบออกเสียง (ปุ่มหูฟังในแชท = คุยด้วยเสียงต่อเนื่อง)</small></span><input type="checkbox" class="switch" name="ttsOn"></label>
+        </div>
+        <div class="set-card" id="ttsCard">
+          <div class="set-card-h">เสียงพนักงาน</div>
+          <label>เสียงที่ใช้พูด
+            <select id="ttsProvider"><option value="browser">เสียงของเบราว์เซอร์ (ฟรี ขึ้นกับเครื่อง)</option><option value="edge">เสียง Edge Natural ผ่านเซิร์ฟเวอร์ (ฟรี ไม่ต้องใช้ key ทุกเครื่องเสียงเดียวกัน)</option><option value="azure">Azure neural (เหมือนคน ทุกเครื่องได้เสียงเดียวกัน)</option></select>
+          </label>
+          <div class="tts-azure" id="ttsAzure">
+            <label>Region
+              <input id="ttsRegion" autocomplete="off" spellcheck="false" placeholder="southeastasia">
+            </label>
+            <label>Key
+              <input id="ttsKey" type="password" autocomplete="off" placeholder="วาง key จาก Azure Portal → Speech → Keys and Endpoint">
+            </label>
+          </div>
+          <p class="field-note" id="ttsNote"></p>
+          <div class="tts-acts">
+            <button type="button" class="btn small primary" id="ttsApply">ใช้ค่านี้</button>
+            <button type="button" class="btn small" id="ttsTest">ลองฟัง</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="help" data-icon="⌨️" data-title="ปุ่มลัด" data-desc="กด ? ที่ไหนก็ได้เพื่อเปิดหน้านี้">
+        <div class="set-card kb-only">
+          <div class="set-card-h">เดินและมองรอบออฟฟิศ</div>
+          <ul class="keys">
+            <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> หรือ <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span class="kd">เดิน (กด <kbd>Shift</kbd> ค้างเพื่อวิ่ง)</span></li>
+            <li><span>คลิกพื้น</span><span class="kd">เดินไปตรงนั้น ชี้ค้างไว้จะเห็นเส้นทาง</span></li>
+            <li><span><kbd>Tab</kbd></span><span class="kd">เดินไปหาคนถัดไป</span></li>
+            <li><span><kbd>1</kbd>–<kbd>9</kbd></span><span class="kd">เดินไปห้องตามลำดับใน Dock</span></li>
+            <li><span><kbd>M</kbd></span><span class="kd">ซ่อน/แสดงแผนที่เล็ก</span></li>
+            <li><span>ล้อเมาส์ / ลากพื้น</span><span class="kd">ซูม / เลื่อนมุมมอง</span></li>
+          </ul>
+        </div>
+        <div class="set-card kb-only">
+          <div class="set-card-h">คุยและใช้ของ</div>
+          <ul class="keys">
+            <li><span><kbd>E</kbd></span><span class="kd">คุยกับคนข้างๆ นั่งเก้าอี้ ใช้โต๊ะหัวหน้า เสาเทสต์ ปฏิทิน ลูบแมว</span></li>
+            <li class="voice-hint"><span><kbd>V</kbd> ค้าง</span><span class="kd">พูดสั่งงานคนข้างๆ ปล่อยเมื่อพูดจบ</span></li>
+            <li><span><kbd>F</kbd></span><span class="kd">ดูไฟล์ที่คนข้างๆ แก้ล่าสุด</span></li>
+            <li><span><kbd>G</kbd></span><span class="kd">กดน้ำที่แพนทรี วางแก้วบนโต๊ะ หยิบแก้ว ทิ้งถังขยะ</span></li>
+            <li><span><kbd>P</kbd></span><span class="kd">เปิด/เก็บโทรศัพท์</span></li>
+            <li><span><kbd>Esc</kbd></span><span class="kd">ปิดแชท ปิดโทรศัพท์</span></li>
+            <li><span><kbd>Ctrl</kbd><kbd>K</kbd></span><span class="kd">ค้นหาคน ห้อง งาน หรือคำสั่ง แล้วกด Enter</span></li>
+            <li><span><kbd>?</kbd></span><span class="kd">เปิดหน้านี้</span></li>
+          </ul>
+        </div>
+        <div class="set-card touch-help">
+          <div class="set-card-h">บนมือถือ</div>
+          <ul class="keys">
+            <li><span>แตะ</span><span class="kd">เดินไปตรงนั้น หรือแตะคนเพื่อคุย</span></li>
+            <li><span>ลากนิ้ว / จีบนิ้ว</span><span class="kd">เลื่อน / ซูม</span></li>
+            <li><span>ปุ่มโทรศัพท์</span><span class="kd">มุมขวาล่าง: ทีม งาน ประชุม ปฏิทิน Log work กิจกรรม</span></li>
+            <li class="voice-hint"><span>ไมค์ในแชท</span><span class="kd">แตะ = พูดหนึ่งครั้ง · กดค้าง = คุยด้วยเสียงต่อเนื่อง</span></li>
+          </ul>
+        </div>
+      </section>
+
+        </div>
+        <footer class="set-foot">
+          <button type="button" class="btn ghost danger" id="quitApp" title="ปิดเซิร์ฟเวอร์และหน้าต่าง">ออกจากแอป</button>
+          <button type="button" class="btn ghost" id="updCheck" title="ถาม GitHub ว่ามีเวอร์ชันใหม่ไหม">ตรวจหาอัปเดต</button>
+          <span class="set-ver" id="setVer"></span>
+          <span class="spacer"></span>
+          <button type="button" class="btn ghost" id="settingsCancel">ยกเลิก</button>
+          <button type="submit" class="btn primary">บันทึก</button>
+        </footer>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- review inbox (the in-tray on your desk) -->
+  <dialog id="reviewDialog" class="xwide">
+    <div class="dlg-head"><h2>ถาดงานรอตรวจ</h2><span class="spacer"></span><button type="button" class="btn small ghost" id="reviewClose">ปิด</button></div>
+    <div class="rv">
+      <div class="rv-list" id="rvList"></div>
+      <div class="rv-detail" id="rvDetail"></div>
+    </div>
+  </dialog>
+
+  <!-- diff viewer -->
+  <dialog id="diffDialog" class="xwide">
+    <div class="dlg-head"><h2 id="diffTitle">ไฟล์ที่แก้</h2><span class="spacer"></span><button type="button" class="btn small ghost" id="diffClose">ปิด</button></div>
+    <div class="diff-body" id="diffBody"></div>
+  </dialog>
+
+  <!-- tests -->
+  <dialog id="ciDialog" class="wide">
+    <div class="dlg-head"><h2>ผลเทสต์</h2><span class="spacer"></span><button type="button" class="btn small ghost" id="ciClose">ปิด</button></div>
+    <div id="ciBody"></div>
+    <div class="dlg-actions"><button type="button" class="btn ghost" id="ciEdit">ตั้งคำสั่งทดสอบ</button><span class="spacer"></span><button type="button" class="btn primary" id="ciRun">รันเทสต์ตอนนี้</button></div>
+  </dialog>
+
+  <!-- project servers: run each project's own app -->
+  <dialog id="srvDialog" class="srv">
+    <div class="srv-hd">
+      <h2>Server</h2><span class="srv-total" id="srvTotal"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn small ghost srv-scope" id="srvScope" aria-pressed="false" title="ดู server ของทุกโปรเจกต์">ทุกโปรเจกต์</button>
+      <button type="button" class="btn small" id="srvStopAll" hidden>หยุดทั้งหมด</button>
+      <button type="button" class="btn small ghost" id="srvAdd">เพิ่มโปรเจกต์</button>
+      <button type="button" class="btn small ghost" id="shotLogin" title="เปิด Chrome ที่ใช้ถ่ายภาพก่อน/หลังแก้หน้าเว็บ ให้ login เว็บไว้ครั้งเดียว แล้วปิดหน้าต่าง">login ถ่ายภาพ</button>
+      <button type="button" class="srv-x" id="srvClose" aria-label="ปิด" title="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <p class="srv-sub">รันได้หลายตัวพร้อมกันถ้าพอร์ตไม่ชน · ปิด Deskside Office แล้ว server หยุดหมด</p>
+    <ul class="srv-list" id="srvList"></ul>
+  </dialog>
+  <!-- work log for the timesheet -->
+  <dialog id="worklogDialog" class="full wl">
+    <header class="wl-bar">
+      <div class="wl-brand"><span class="wl-logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span><div><h2>Log work</h2><small>พนักงานลงให้เองทุกครั้งที่ทำงานเสร็จ การคุยทั่วไปไม่ถูกลง</small></div></div>
+      <div class="wl-nav">
+        <button type="button" class="btn small" id="wlPrev" aria-label="สัปดาห์ก่อน">‹</button>
+        <button type="button" class="btn small" id="wlThis">สัปดาห์นี้</button>
+        <button type="button" class="btn small" id="wlNext" aria-label="สัปดาห์ถัดไป">›</button>
+        <span class="wl-range" id="wlRange"></span>
+      </div>
+      <input type="search" class="wl-search" id="wlSearch" placeholder="ค้นหา log work: ชื่องาน รายละเอียด ไฟล์ task" autocomplete="off" spellcheck="false" aria-label="ค้นหา log work">
+      <span class="spacer"></span>
+      <button type="button" class="btn small" id="wlGroupBtn" title="ให้ AI เช็คงานที่แสดงอยู่ แล้วเสนอรวมงานเรื่องเดียวกันที่ทำหลายวัน">รวมเรื่องเดียวกัน</button>
+      <button type="button" class="btn small" id="wlAddBtn">เพิ่มเอง</button>
+      <button type="button" class="btn small ghost" id="wlClose">ปิด</button>
+    </header>
+    <div class="wl-body">
+      <div class="wl-col">
+        <div class="wl-stats" id="wlStats"></div>
+        <div class="wl-view">
+          <div class="wl-seg" id="wlMode" role="tablist"><button type="button" data-mode="cal" role="tab">ปฏิทิน</button><button type="button" data-mode="week" role="tab">ทั้งสัปดาห์</button><button type="button" data-mode="day" role="tab">รายวัน</button></div>
+          <span class="wl-view-hint" id="wlViewHint"></span>
+          <div class="wl-tr" id="wlTr">
+            <span class="wl-tr-ico" id="wlTrIco" aria-hidden="true"></span>
+            <div class="wl-tr-main">
+              <div class="wl-seg wl-lang" id="wlLang" role="tablist" aria-label="ภาษาของการ์ดและข้อความส่งออก"><button type="button" data-lang="th" role="tab">ไทย</button><button type="button" data-lang="en" role="tab">EN</button><button type="button" data-lang="both" role="tab">ไทย + EN</button></div>
+              <small class="wl-tr-st" id="wlTrSt"></small>
+            </div>
+          </div>
+        </div>
+        <div class="wl-week" id="wlWeek"></div>
+        <form class="wl-addform" id="wlAdd" autocomplete="off" hidden>
+          <div class="wl-addrow"><input type="date" name="day" required aria-label="วันที่"><input name="title" maxlength="140" required placeholder="ชื่องาน เช่น ประชุม requirement กับ user"></div>
+          <input name="link" type="url" maxlength="300" spellcheck="false" placeholder="ลิงก์งาน (ว่าง = No Task)">
+          <div class="wl-addrow"><span class="spacer"></span><button type="button" class="btn small ghost" id="wlAddCancel">ยกเลิก</button><button type="submit" class="btn small primary">เพิ่ม</button></div>
+        </form>
+        <div class="wl-groups" id="wlGroups" hidden></div>
+        <div class="wl-days" id="wlDays"></div>
+      </div>
+      <aside class="wl-export">
+        <div class="wl-exp-h"><b>ส่งไปลงชั่วโมง</b><span id="wlExpCount"></span></div>
+        <label>ลิงก์งานรอง<input id="wlSide" type="url" spellcheck="false" placeholder="https://tasks.example.com/task/…"></label>
+        <textarea id="wlText" spellcheck="false" aria-label="ข้อความสำหรับ /log-work"></textarea>
+        <button type="button" class="btn primary wl-copy" id="wlCopy">คัดลอกข้อความ</button>
+        <p class="field-note">เฉพาะงานที่กด "ลงแล้ว" จะมาอยู่ในข้อความนี้ คัดลอกไปลงชั่วโมงในระบบของบริษัท (หรือส่งให้ Claude Code ช่วยลงให้)</p>
+        <button type="button" class="btn small ghost" id="wlMarkAll">ลงแล้วทั้งสัปดาห์</button>
+      </aside>
+    </div>
+  </dialog>
+
+  <!-- Hermes' shop: Claude Code plugins and skills to install, switch on and off -->
+  <!-- the arcade in the lounge: Bug Snake (opened with show(), the office stays in view so you see who comes to watch) -->
+  <dialog id="arcadeDialog" class="arc" aria-label="Bug Snake">
+    <div class="arc-cab">
+      <header class="arc-marq"><b>BUG SNAKE</b><span class="arc-sc">SCORE <em id="arcScore">0</em></span><span class="arc-best" id="arcBest">BEST 0</span><button type="button" class="arc-x" id="arcClose" aria-label="ปิด">✕</button></header>
+      <div class="arc-screen"><canvas id="arcCanvas" width="720" height="720"></canvas><div class="arc-over" id="arcOver"></div></div>
+      <div class="arc-pad" id="arcPad"><button type="button" data-d="up" aria-label="ขึ้น">▲</button><button type="button" data-d="left" aria-label="ซ้าย">◀</button><button type="button" data-d="down" aria-label="ลง">▼</button><button type="button" data-d="right" aria-label="ขวา">▶</button></div>
+      <small class="arc-help">ลูกศร / WASD เลี้ยว · Space เริ่ม/พัก · Esc ปิด</small>
+    </div>
+  </dialog>
+
+  <dialog id="newsDialog" class="nw">
+    <header class="nw-bar">
+      <span class="nw-logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h4"/></svg></span>
+      <div class="nw-head"><h2 id="nwTitle">ข่าวเช้า</h2><small id="nwSub"></small></div>
+      <span class="spacer"></span>
+      <button type="button" class="btn small ghost" id="nwRefresh">หาข่าวใหม่</button>
+      <button type="button" class="btn small ghost" id="nwClose">ปิด</button>
+    </header>
+    <div class="nw-list" id="nwList"></div>
+  </dialog>
+  <dialog id="shopDialog" class="full shop">
+    <header class="shop-bar">
+      <div class="shop-brand"><span class="shop-logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5M9 8V2.5M15 8V2.5M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg></span><div><h2>ร้านเฮอร์มีส</h2><small id="shopSub">plugin และ skill ให้พนักงานใช้</small></div></div>
+      <div class="shop-seg" id="shopTab" role="tablist"><button type="button" data-tab="all" role="tab">ทั้งหมด</button><button type="button" data-tab="installed" role="tab">ติดตั้งแล้ว</button></div>
+      <input id="shopSearch" type="search" placeholder="หา plugin เช่น review, database, figma" autocomplete="off" spellcheck="false">
+      <select id="shopSort" aria-label="เรียง"><option value="pop">ยอดนิยม</option><option value="name">ชื่อ</option></select>
+      <span class="spacer"></span>
+      <button type="button" class="btn small" id="shopRefresh">โหลดรายการใหม่</button>
+      <button type="button" class="btn small ghost" id="shopClose">ปิด</button>
+    </header>
+    <div class="shop-budget" id="shopBudget"></div>
+    <div class="shop-cats" id="shopCats"></div>
+    <div class="shop-body">
+      <div class="shop-list" id="shopList"></div>
+      <aside class="shop-detail" id="shopDetail"></aside>
+    </div>
+  </dialog>
+
+  <!-- code editor: open, edit and save project files in the app (Monaco, the editor inside VS Code) -->
+  <dialog id="editorDialog" class="full ed">
+    <header class="ed-bar">
+      <div class="ed-brand"><span class="ed-logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></span><div><h2>แก้โค้ด</h2><button type="button" class="ed-root" id="edRoot" aria-haspopup="listbox" title="เลือกว่าจะเปิดโค้ดของโปรเจกต์หลักหรืองานเสริม"></button></div></div>
+      <button type="button" class="ed-quick" id="edQuick"><span>หาไฟล์ในโปรเจกต์</span><kbd>Ctrl+P</kbd></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn small ed-why-btn" id="edWhyBtn" title="ไฟล์นี้ถูกแก้จากคำตอบไหนของ AI" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg> <span class="lbl">ที่มาของการแก้</span> <i class="ed-n" id="edWhyN" hidden></i></button>
+      <button type="button" class="btn small" id="edDiff" title="เทียบกับ commit ล่าสุด (แก้ฝั่งขวาได้)" disabled>⇆ <span class="lbl">เทียบกับ commit</span></button>
+      <button type="button" class="btn small primary" id="edSave" disabled>บันทึก <kbd>Ctrl+S</kbd></button>
+      <button type="button" class="btn small ghost" id="edClose" aria-label="ปิด"><span class="lbl">ปิด</span><span class="ed-xi" aria-hidden="true">✕</span></button>
+    </header>
+    <div class="ed-body">
+      <aside class="ed-side">
+        <div class="ed-seg" id="edTab" role="tablist"><button type="button" data-tab="files" role="tab">ไฟล์</button><button type="button" data-tab="changes" role="tab">เปลี่ยนแปลง <i class="ed-n" id="edChgN" hidden></i></button></div>
+        <div class="ed-tree" id="edTree"></div>
+      </aside>
+      <section class="ed-main">
+        <div class="ed-tabs" id="edTabs" role="tablist"></div>
+        <div class="ed-host" id="edHost"></div>
+        <div class="ed-host" id="edDiffHost" hidden></div>
+        <div class="ed-empty" id="edEmpty"><b>เลือกไฟล์ทางซ้าย หรือกด Ctrl+P หาไฟล์</b><span>Ctrl+S บันทึก · ถ้าพนักงานแก้ไฟล์ที่เปิดอยู่ จะโหลดของใหม่ให้เอง (ถ้าคุณยังไม่ได้แก้)</span></div>
+        <button type="button" class="ed-peek" id="edPeek" hidden></button>
+        <footer class="ed-status" id="edStatus"></footer>
+      </section>
+      <aside class="ed-why" id="edWhy" aria-label="ที่มาของการแก้"></aside>
+    </div>
+    <nav class="ed-nav" id="edNav" aria-label="สลับหน้าจอ">
+      <button type="button" data-pane="files"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg></b>ไฟล์</button>
+      <button type="button" data-pane="code"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></b>โค้ด</button>
+      <button type="button" data-pane="why"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg></b>ที่มา<i class="ed-n" id="edNavN" hidden></i></button>
+    </nav>
+    <div class="ed-root-pop" id="edRootPop" role="listbox" hidden></div>
+    <div class="ed-qo" id="edQO" hidden>
+      <input id="edQOIn" type="search" placeholder="พิมพ์ชื่อไฟล์ เช่น zone.service" autocomplete="off" spellcheck="false">
+      <ul id="edQOList" role="listbox"></ul>
+    </div>
+  </dialog>
+
+  <!-- quick sound levels, from the speaker button on the top bar -->
+  <div class="snd-pop" id="soundPop" hidden>
+    <div class="snd-h">เสียง</div>
+    <div class="snd-line"><label class="snd-tg"><input type="checkbox" class="switch" name="musicOn"><span>เพลง</span></label><input type="range" name="musicVol" min="0" max="100" step="1" aria-label="ความดังเพลง"></div>
+    <div class="snd-line"><label class="snd-tg"><input type="checkbox" class="switch" name="ambOn"><span>บรรยากาศ</span></label><input type="range" name="ambVol" min="0" max="100" step="1" aria-label="ความดังเสียงบรรยากาศ"></div>
+    <p class="snd-note">เปลี่ยนได้ที่ ตั้งค่า → การแสดงผลและเสียง ด้วย</p>
+  </div>
+
+  <!-- code map: the project as a city (holo table in the planning room) -->
+  <dialog id="codemapDialog" class="full cm">
+    <header class="cm-bar">
+      <div class="cm-brand"><span class="cm-logo"><svg viewBox="3.4 3.4 17.2 16.4" aria-hidden="true"><defs><linearGradient id="cmLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ad7ff"/><stop offset=".55" stop-color="#a58bff"/><stop offset="1" stop-color="#ff7ad9"/></linearGradient></defs><g fill="none" stroke="url(#cmLg)" stroke-width="1.6" stroke-linecap="round"><path d="M6 8.5 11 6l6 2.5M6 8.5l2.5 6 6 2.5 3-6.5-6.5-4.5M8.5 14.5 17 8.5M11 6l-2.5 8.5M14.5 17 11 6"/></g><g fill="url(#cmLg)"><circle cx="6" cy="8.5" r="1.9"/><circle cx="11" cy="6" r="1.7"/><circle cx="17" cy="8.5" r="1.9"/><circle cx="8.5" cy="14.5" r="1.7"/><circle cx="14.5" cy="17" r="2"/></g></svg></span><div><h2>ศูนย์กลางระบบ</h2><div class="cm-sub" id="cmSub"></div></div></div>
+      <div class="cm-tools">
+        <button type="button" class="ct-btn" id="cmGit" title="Source Control: stage ไฟล์แบบ VS Code (ลาก / ＋ / กำมือหยิบในโหมดมือ)" aria-label="Source Control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="6" cy="19" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3.2-11 6.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+        <button type="button" class="ct-btn" id="cmChg" title="การเปลี่ยนแปลงใน 3 วัน: แก้อะไร เรื่องอะไร ส่วนไหนของระบบ" aria-label="การเปลี่ยนแปลง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5 19.5 9.5 9 20H4v-5Z M12.5 6.5l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><i class="ct-n" id="cmChgN" hidden></i></button>
+        <button type="button" class="ct-btn" id="cmHist" title="ประวัติที่เคยถาม AI จัดตามเรื่อง" aria-label="ประวัติ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+        <button type="button" class="ct-btn" id="cmCamBtn" title="โหมดกล้อง: จีบ+ขยับ = หมุน · สองมือจีบ = ซูม · ชี้ค้าง = เข้าไปดู / กดปุ่ม · จีบลากบนแผงข้าง = เลื่อน · กำมือ = หยิบไฟล์ใน Source Control ไปวาง แบมือปล่อย · แบมือค้าง = ดูทั้งระบบ" aria-label="โหมดกล้อง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5 9.5 5h5L16 7.5h2.5A1.5 1.5 0 0 1 20 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5V9a1.5 1.5 0 0 1 1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+        <button type="button" class="ct-btn" id="cmHelp" title="วิธีใช้โหมดควบคุมด้วยมือ" aria-label="วิธีใช้โหมดมือ"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8v.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="17" r="1.1" fill="currentColor"/></svg></button>
+        <button type="button" class="ct-btn ct-mode" id="cm3d" title="สลับมุมมอง 3D / 2D" aria-label="สลับ 3D/2D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z M12 12l8-4.5M12 12v9M12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><b>3D</b></button>
+        <button type="button" class="ct-btn" id="cmFit" title="จัดแผนผังให้พอดีจอ" aria-label="จัดให้พอดี"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg></button>
+        <button type="button" class="ct-btn" id="cmRefresh" title="สแกนโปรเจกต์ใหม่" aria-label="สแกนใหม่"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span class="ct-sep" aria-hidden="true"></span>
+        <button type="button" class="ct-btn close" id="cmClose" title="ปิด (Esc)" aria-label="ปิด"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
+    </header>
+    <div class="cm-live" id="cmLive"></div>
+    <div class="cm-stage">
+      <canvas id="cmBrain" aria-label="แผนผังความเชื่อมโยงของโค้ด"></canvas>
+      <div class="cm-3d" id="cmBrain3d" hidden></div>
+      <div class="cm-cam" id="cmCam" hidden>
+        <div class="cam-view" aria-hidden="true"><video id="cmCamVideo" playsinline muted></video><canvas id="cmCamCanvas"></canvas></div>
+        <div class="cam-pill" role="status"><span class="cam-pulse"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5V4a1.5 1.5 0 0 1 3 0v6m0-4.5a1.5 1.5 0 0 1 3 0V12m0-3.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.6a6 6 0 0 1-4.6-2.2L4.4 15.6a1.6 1.6 0 0 1 2.4-2.1L8 14.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="cam-txt"><b>Gesture Control</b><small>Active · Tracking hands</small></span><button type="button" class="cam-help" data-hand-cal title="Calibrate · ปรับให้เข้ากับมือคุณ" aria-label="ปรับให้เข้ากับมือคุณ">✋</button><button type="button" class="cam-help" data-hand-help title="Gesture guide · วิธีใช้" aria-label="วิธีใช้โหมดมือ">?</button></div>
+      </div>
+      <p class="cm-msg" id="cmMsg" hidden></p>
+      <aside class="cm-side" id="cmSide" hidden></aside>
+      <section class="cm-code" id="cmCode" hidden aria-label="ดูโค้ด"></section>
+      <section class="cm-dev" id="cmDev" aria-label="สั่ง Dev">
+        <div class="dv-feed" id="cmDevFeed" hidden aria-live="polite"></div>
+        <div class="dv-pick" id="cmDevPick" hidden></div>
+        <form class="dv-bar" id="cmDevForm" autocomplete="off">
+          <button type="button" class="dv-who" id="cmDevWho" title="เลือกคนที่จะสั่ง"></button>
+          <span class="dv-ctx" id="cmDevCtx" hidden></span>
+          <button type="button" class="dv-mode" id="cmDevMode" data-mode="auto">หา / สั่ง</button>
+          <input id="cmDevText" maxlength="4000" placeholder="สั่ง Dev ได้เลย">
+          <button type="button" class="dv-mic" id="cmDevMic" title="พูดสั่ง (พูดจบ หยุดแล้วส่งเอง)" aria-label="พูดสั่ง"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button type="button" class="dv-talk" id="cmDevTalk" title="คุยด้วยเสียงต่อเนื่อง: พูด → ส่ง → อ่านคำตอบ → ฟังต่อ" aria-label="คุยด้วยเสียงต่อเนื่อง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="13" width="4.5" height="7" rx="2" fill="currentColor"/><rect x="16.5" y="13" width="4.5" height="7" rx="2" fill="currentColor"/></svg></button>
+          <button type="submit" class="dv-send" title="ส่ง (Enter)" aria-label="ส่ง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7Z" fill="currentColor"/></svg></button>
+        </form>
+      </section>
+      <section class="cm-help" id="cmHelpBox" hidden aria-label="วิธีใช้โหมดควบคุมด้วยมือ">
+        <div class="hg-card">
+          <header class="hg-head"><div><h3>Gesture Guide</h3><p>วิธีใช้โหมดควบคุมด้วยมือ · ทุกอย่างประมวลผลในเครื่องนี้ ภาพกล้องไม่ออกไปไหน</p></div><button type="button" class="ct-btn" data-help-close aria-label="ปิด" title="ปิด (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header>
+          <div class="hg-grid">
+            <article class="hg" data-g="point"><span class="hg-ico">☝️</span><h4>Point &amp; Hold<small>ชี้แล้วค้าง</small></h4><p>ชูนิ้วชี้นิ้วเดียว = เคอร์เซอร์</p><p>ค้างบนปุ่มหรือจุด <b>0.6 วินาที</b> = กด / เข้าไปดู</p></article>
+            <article class="hg" data-g="pinch"><span class="hg-ico">🤏</span><h4>Pinch &amp; Move<small>จีบแล้วขยับ</small></h4><p>จีบโป้งกับนิ้วชี้ แล้วขยับ = หมุนแผนผัง</p><p>เริ่มจีบบนแผงข้าง = ลากเลื่อนรายการ</p><p>เลิก: <b>คลายนิ้ว</b> แล้วค่อยเอามือออก (หยุดทันทีที่คลาย)</p></article>
+            <article class="hg" data-g="scroll"><span class="hg-ico">✌️</span><h4>Two-finger Scroll<small>ชูสองนิ้ว</small></h4><p>ชูนิ้วชี้กับนิ้วกลาง ค้างไว้ = จับรายการ</p><p>ยกมือ<b>ขึ้น/ลง</b>จากจุดเริ่ม = เลื่อนขึ้น/ลง ยิ่งห่างยิ่งเร็ว · กลับจุดเดิม = หยุด</p><p>เลิก: <b>หุบนิ้ว</b>หรือเอามือลงเลย ระบบหยุดให้ทันที</p></article>
+            <article class="hg" data-g="zoom"><span class="hg-ico">🤏<i>🤏</i></span><h4>Two-hand Pinch<small>จีบสองมือ</small></h4><p>ถ่างสองมือออก = ซูมเข้า</p><p>หุบเข้าหากัน = ซูมออก</p></article>
+            <article class="hg" data-g="fist"><span class="hg-ico">✊</span><h4>Grab &amp; Drop<small>กำมือหยิบ</small></h4><p>ชี้ที่ไฟล์ใน Source Control แล้ว<b>กำมือ</b> = หยิบ</p><p>ลากไปอีกช่อง แล้วแบมือ = วาง (stage / เอาออก)</p></article>
+            <article class="hg" data-g="talk"><span class="hg-ico">☝️<i>🗣️</i></span><h4>Point &amp; Speak<small>ชี้แล้วพูด</small></h4><p>ชี้ที่จุด ไฟล์ บรรทัดโค้ด หรือการ์ดตรวจ แล้ว<b>กางนิ้วโป้งออก</b> (รูปตัว L)</p><p>พูดได้เลย ระบบบอก Dev ว่าคุณชี้อะไร · ทำ L ยาก: ชี้ที่ไฟล์ค้างครู่หนึ่ง แล้ว<b>ชี้ค้างที่ปุ่ม 🎤</b> · เมาส์ = ชี้แล้ว<b>กด V ค้าง</b></p></article>
+            <article class="hg" data-g="open"><span class="hg-ico">✋</span><h4>Open Palm<small>แบมือค้าง</small></h4><p>แบมือนิ่ง <b>1.2 วินาที</b></p><p>= กลับไปเห็นทั้งระบบ</p></article>
+          </div>
+          <footer class="hg-foot"><span class="hg-off">เปิดโหมดมือแล้วลองทำท่าตามการ์ด การ์ดที่ตรงกับท่าจะสว่างขึ้น <button type="button" class="btn small primary" data-help-cam>เปิดโหมดมือ</button></span><span class="hg-on"><i class="cam-pulse"></i>ลองทำท่าได้เลย การ์ดที่ตรงกับท่าที่กล้องเห็นจะสว่าง</span><button type="button" class="btn small" data-help-cal title="ทำท่าตามหน้าจอ ~20 วินาที ระบบจำมือคุณ ให้จับท่าแม่นขึ้น">ปรับให้เข้ากับมือคุณ</button><span class="hg-tip">เคล็ดลับ: นั่งห่างกล้องประมาณ 50–80 ซม. ให้เห็นทั้งมือ แสงพอ ใช้มือเดียวยกเว้นตอนซูม</span></footer>
+        </div>
+      </section>
+    </div>
+    <footer class="cm-legend" id="cmLegend"></footer>
+    <section class="cm-cal" id="cmCalBox" hidden aria-label="ปรับให้เข้ากับมือคุณ"></section>
+  </dialog>
+
+  <!-- full calendar -->
+  <dialog id="calDialog" class="full">
+    <div class="cal-bar">
+      <button type="button" class="btn small" id="calPrev" aria-label="ก่อนหน้า">‹</button>
+      <button type="button" class="btn small" id="calToday">วันนี้</button>
+      <button type="button" class="btn small" id="calNext" aria-label="ถัดไป">›</button>
+      <h2 id="calTitle"></h2>
+      <span class="spacer"></span>
+      <div class="seg" role="group" aria-label="มุมมอง" id="calViews"><button type="button" data-v="day">วัน</button><button type="button" data-v="week">สัปดาห์</button><button type="button" data-v="month">เดือน</button></div>
+      <button type="button" class="btn small ghost" id="calClose">ปิด</button>
+    </div>
+    <div class="cal-view" id="calView"></div>
+    <div class="cal-pop" id="calPop" hidden></div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="assertive" popover="manual"></div>
+
+  <dialog class="cmdk" id="cmdDialog" aria-label="ค้นหาและสั่งการ">
+    <div class="cmdk-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="cmdInput" type="text" placeholder="ค้นหาคน ห้อง งาน หรือคำสั่ง…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <ul class="cmdk-list" id="cmdList" role="listbox"></ul>
+    <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> เลือก</span><span><kbd>Enter</kbd> ทำเลย</span><span><kbd>Ctrl</kbd><kbd>K</kbd> เปิดได้ทุกที่</span></div>
+  </dialog>
+  <div class="splash" id="splash"><div class="spl-box"><svg class="spl-scene" xmlns="http://www.w3.org/2000/svg" viewBox="320 66 260 232" aria-hidden="true"><defs><linearGradient id="spl-oak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ddb87c"/><stop offset="1" stop-color="#bf965a"/></linearGradient><radialGradient id="spl-scr" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#7fe3d8" stop-opacity=".35"/><stop offset="1" stop-color="#7fe3d8" stop-opacity="0"/></radialGradient></defs><ellipse cx="445" cy="282" rx="120" ry="12" fill="rgba(0,0,0,.28)"/><g fill="#1b2340"><rect x="333" y="160" width="6" height="64"/><rect x="487" y="240" width="6" height="40"/><rect x="556" y="205" width="6" height="56"/></g><polygon points="400,120 560,200 490,235 330,155" fill="url(#spl-oak)"/><polygon points="330,155 490,235 490,246 330,166" fill="#a9844c"/><polygon points="490,235 560,200 560,211 490,246" fill="#8f6f3f"/><ellipse class="spl-glow" cx="468" cy="150" rx="90" ry="60" fill="url(#spl-scr)"/><polygon points="458,174 472,181 472,193 458,186" fill="#2b3150"/><polygon points="440,186 492,212 480,218 428,192" fill="#2b3150"/><polygon points="404,150 526,211 526,137 404,76" fill="#141a30" stroke="#3a4670" stroke-width="2"/><polygon points="410,149 520,204 520,140 410,85" fill="#0b1226"/><g transform="matrix(1,0.5,0,1,410,85)"><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 0s)" x="8" y="8" width="44" height="4" rx="2" fill="#ffc845"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 0.5s)" x="14" y="17" width="70" height="4" rx="2" fill="#7fe3d8"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 1s)" x="14" y="26" width="56" height="4" rx="2" fill="#e88aa6"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 1.5s)" x="20" y="35" width="62" height="4" rx="2" fill="#7fe3d8"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 2s)" x="14" y="44" width="38" height="4" rx="2" fill="#b9c3e0"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 2.5s)" x="8" y="53" width="24" height="4" rx="2" fill="#ffc845"/><rect class="spl-cur" x="36" y="52" width="3" height="6" fill="#eef2fb"/></g><polygon points="372,176 432,206 418,213 358,183" fill="#e6e0d2"/><polygon points="358,183 418,213 418,216 358,186" fill="#b8b1a2"/><g stroke="#cfc8b8" stroke-width="1" opacity=".7"><path d="M376 182l48 24M370 186l48 24M366 190l40 20"/></g><ellipse cx="448" cy="222" rx="9" ry="5" fill="#e6e0d2"/><path d="M512 214v12a10 5 0 0 0 20 0v-12z" fill="#f4ecdc"/><ellipse cx="522" cy="214" rx="10" ry="5" fill="#6b4226"/><path d="M532 217a5 5 0 0 1 0 8" fill="none" stroke="#f4ecdc" stroke-width="2.5"/><path class="spl-steam" style="animation-delay: calc(var(--spl-st, 0s) + 0s)" d="M518 206c-3-4 3-6 0-10" fill="none" stroke="#dfe6f5" stroke-width="2" stroke-linecap="round"/><path class="spl-steam" style="animation-delay: calc(var(--spl-st, 0s) + 1.2s)" d="M526 206c-3-4 3-6 0-10" fill="none" stroke="#dfe6f5" stroke-width="2" stroke-linecap="round"/><text class="spl-float" style="animation-delay: calc(var(--spl-fl, 0s) + 0s)" x="540" y="104" fill="#ffc845" font-family="Consolas, monospace" font-size="16" font-weight="700">&lt;/&gt;</text><text class="spl-float" style="animation-delay: calc(var(--spl-fl, 0s) + 1.5s)" x="372" y="96" fill="#7fe3d8" font-family="Consolas, monospace" font-size="13" font-weight="700">{ }</text></svg><div class="spl-title">Deskside Office</div><div class="spl-load" aria-label="Loading">LOADING<b style="animation-delay: calc(var(--spl-dot, 0s) + 0s)"></b><b style="animation-delay: calc(var(--spl-dot, 0s) + 0.2s)"></b><b style="animation-delay: calc(var(--spl-dot, 0s) + 0.4s)"></b></div><div class="spl-say"><span style="animation-delay: calc(var(--spl-say, 0s) + 0s)">Opening the editor</span><span style="animation-delay: calc(var(--spl-say, 0s) + 2s)">Reading the project</span><span style="animation-delay: calc(var(--spl-say, 0s) + 4s)">Ready to work</span></div><p class="spl-msg" id="splMsg"></p></div></div>
+  <script src="office.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

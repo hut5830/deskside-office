@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Deskside Office</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="hd">
+  <img src="icon.png" alt="">
+  <div class="hd-t"><b>Deskside Office</b><small id="conn">กำลังหาแอปในเครื่อง…</small></div>
+  <button type="button" class="ic" id="openApp" title="เปิดกล่องงานเข้าใน Deskside Office" hidden>↗</button>
+</header>
+<nav class="tabs" id="tabs" hidden>
+  <button type="button" data-tab="inbox" class="on">งานเข้า <span class="tn" id="tnInbox"></span></button>
+  <button type="button" data-tab="team">ทีม <span class="tn" id="tnTeam"></span></button>
+</nav>
+<main id="pInbox">
+  <section id="site"></section>
+  <section id="learn" hidden></section>
+  <section id="list" hidden></section>
+</main>
+<main id="pTeam" hidden>
+  <section id="asks" hidden></section>
+  <section id="team"></section>
+</main>
+<p class="msg" id="msg" hidden></p>
+<p class="tip" id="tip">คลิกขวาที่ข้อความบนเว็บไหนก็ได้ → <b>ส่งเข้า Deskside Office เป็นงาน</b> (หรือ Alt+Shift+A)</p>
+<script src="popup.js" type="module"></script>
+</body>
+</html>

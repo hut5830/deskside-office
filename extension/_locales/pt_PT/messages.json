@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · Obter tarefas"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "Obtém tarefas dos sites de trabalho para o Deskside Office neste PC, prepara respostas para enviar, clique direito cria tarefas."
+  },
+  "clip": {
+    "message": "Enviar o texto selecionado para o Deskside Office como tarefa"
+  }
+}

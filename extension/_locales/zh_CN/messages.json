@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · 拉取任务"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "从工作网站拉取任务到本机 Deskside Office 的任务收件箱，在任务页面填好工作总结由你自己发送，右键即可把文字添加为任务。"
+  },
+  "clip": {
+    "message": "将选中的文字作为任务发送到 Deskside Office"
+  }
+}

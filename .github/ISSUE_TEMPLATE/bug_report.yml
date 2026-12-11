@@ -1,0 +1,46 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. English or Thai is fine. Please remove any personal data (names, paths, tokens) from logs and screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the office
+        2. Walk to ...
+        3. ...
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Windows installer
+        - From source (npm start)
+        - Practice mode (npm run mock)
+        - deskside-office.sh
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Deskside Office version, OS, browser, and `claude --version`
+      placeholder: 0.1.0, Windows 11, Chrome 131, Claude Code 2.1.x
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: The end of data/server.log or data/server-error.log helps a lot.
+      render: text

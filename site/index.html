@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskside Office · ทีม AI ของคุณ ในออฟฟิศที่เดินเข้าไปหาได้</title>
+<meta name="description" content="ทีม Claude Code ของคุณ ทำงานในออฟฟิศที่เดินเข้าไปหาได้ สั่งงาน ตรวจ diff อนุมัติ ดึงงานจากเว็บงานของบริษัท และเห็นค่าใช้จ่ายรายคน ฟรีและ open source">
+<meta name="theme-color" content="#080d18">
+<link rel="icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Deskside Office">
+<meta property="og:description" content="ทีม Claude Code ของคุณ ทำงานในออฟฟิศที่เดินเข้าไปหาได้ สั่งงาน ตรวจ diff อนุมัติ ดึงงานจากเว็บงานของบริษัท และเห็นค่าใช้จ่ายรายคน ฟรีและ open source">
+<meta property="og:url" content="https://hut5830.github.io/deskside-office/">
+<meta property="og:image" content="https://hut5830.github.io/deskside-office/assets/office.th.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&amp;display=swap">
+<style>
+html{scroll-behavior:smooth}
+img{max-width:100%}
+body{margin:0;background:#080d18}
+a{color:#ffc845}a:hover{color:#ffe08a}
+summary{cursor:pointer}
+</style>
+</head>
+<body>
+<div style="min-height: 100%; background: #080d18; color: #eef2fa; font-family: 'IBM Plex Sans Thai', system-ui, sans-serif">
+<div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><nav aria-label="หลัก" style="display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 0; flex-wrap: wrap">
+<span style="display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 24px; font-weight: 700; color: #ffffff"><span style="width: 28px; height: 28px; border-radius: 8px; background: #ffc845; color: #1d1500; display: flex; align-items: center; justify-content: center; font-size: 15px">D</span>Deskside Office</span>
+<span style="display: flex; gap: 28px; flex-wrap: wrap; font-size: 15px; line-height: 22px">
+<a href="#how" style="color: #a7b2c9; text-decoration: none">ทำงานยังไง</a>
+<a href="#why" style="color: #a7b2c9; text-decoration: none">จุดเด่น</a>
+<a href="#cost" style="color: #a7b2c9; text-decoration: none">ค่าใช้จ่าย</a>
+<a href="#web" style="color: #a7b2c9; text-decoration: none">งานจากเว็บ</a>
+<a href="#faq" style="color: #a7b2c9; text-decoration: none">คำถาม</a>
+</span>
+<a href="https://github.com/hut5830/deskside-office/releases/latest" style="padding: 12px 22px; border-radius: 999px; background: #ffc845; color: #1d1500; font-size: 15px; line-height: 20px; font-weight: 600; text-decoration: none">ดาวน์โหลด</a>
+</nav></div>
+<div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="display: flex; gap: 56px; align-items: center; flex-wrap: wrap; padding: 64px 0 0">
+<div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">Claude Code ทั้งทีม บนเครื่องคุณ</p>
+<h1 style="margin: 0; font-size: clamp(38px, 5.4vw, 60px); line-height: 1.2; font-weight: 700; color: #ffffff">ทีม AI ของคุณ ทำงานอยู่ในออฟฟิศที่คุณเดินเข้าไปหาได้</h1>
+<p style="margin: 0; font-size: 19px; line-height: 32px; color: #a7b2c9">พนักงานแต่ละคนคือ Claude Code ที่แก้ไฟล์ในโปรเจกต์จริง คุณเดินไปสั่งงาน ดูเขาทำ แล้วอนุมัติการแก้ เหมือนหัวหน้าทีม ไม่ต้องสลับหลายหน้าต่าง terminal</p>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<a href="https://github.com/hut5830/deskside-office/releases/latest" style="padding: 15px 26px; border-radius: 999px; background: #ffc845; color: #1d1500; font-size: 16px; line-height: 22px; font-weight: 600; text-decoration: none">ดาวน์โหลดสำหรับ Windows</a>
+<a href="#faq" style="padding: 15px 26px; border-radius: 999px; background: rgba(255,255,255,.08); color: #eef2fa; font-size: 16px; line-height: 22px; font-weight: 600; text-decoration: none">ลองโหมดฝึกก่อน</a>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #7d89a3">ฟรี · open source (MIT) · Windows, macOS, Linux · ไม่มีบัญชี ไม่มี server กลาง</p>
+</div>
+<div style="flex: 1 1 520px; min-width: 0; background: #0f1828; border: 1px solid rgba(255,255,255,.07); border-radius: 22px; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid rgba(255,255,255,.07); flex-wrap: wrap">
+<span style="font-size: 14px; line-height: 20px; font-weight: 600; color: #eef2fa">โปรเจกต์: shop-api</span>
+<span style="display: flex; gap: 8px; flex-wrap: wrap"><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: #ffc845; color: #1d1500; font-size: 13px; line-height: 20px; font-weight: 600">รอคุณตรวจ 2</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">ค่าใช้จ่ายวันนี้ $1.84</span></span>
+</div>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid rgba(255,255,255,.07)">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: transparent">
+<span style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #17223a; color: #8fb4ff; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">T</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 22px; color: #eef2fa; font-weight: 600">Tech Lead</span><span style="font-size: 13px; line-height: 18px; color: #8fb4ff">แบ่งงาน export CSV เป็น 3 ชิ้น</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,200,69,.07)">
+<span style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #17223a; color: #ffc845; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">B</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 22px; color: #eef2fa; font-weight: 600">Backend</span><span style="font-size: 13px; line-height: 18px; color: #ffc845">ยกมือ ขอรันคำสั่ง</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: transparent">
+<span style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #17223a; color: #7fd1b9; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">F</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 22px; color: #eef2fa; font-weight: 600">Frontend</span><span style="font-size: 13px; line-height: 18px; color: #7fd1b9">กำลังแก้ LoginForm.tsx</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: transparent">
+<span style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #17223a; color: #8fd6a4; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">Q</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 22px; color: #eef2fa; font-weight: 600">QA</span><span style="font-size: 13px; line-height: 18px; color: #8fd6a4">ตรวจงาน #41 · ผ่าน</span></span>
+</div>
+</div>
+<div style="flex: 1 1 260px; min-width: 0; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<p style="margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: #ffc845">Backend ขออนุญาต</p>
+<div style="padding: 12px 14px; border-radius: 12px; background: #0a101d; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 14px; line-height: 20px; color: #eef2fa">npm test -- export</div>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">รันเทสต์ของส่วน export หลังแก้ให้ CSV รองรับภาษาไทย</p>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" style="font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; padding: 7px 16px; border: 0; border-radius: 999px; cursor: pointer; background: #ffc845; color: #1d1500; ">อนุญาต</button><button type="button" style="font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; padding: 7px 16px; border: 0; border-radius: 999px; cursor: pointer; background: rgba(255,255,255,.08); color: #dfe5f0; ">อนุญาตทุกครั้ง</button><button type="button" style="font: inherit; font-size: 13px; line-height: 18px; font-weight: 600; padding: 7px 16px; border: 0; border-radius: 999px; cursor: pointer; background: rgba(255,255,255,.08); color: #dfe5f0; ">ไม่อนุญาต</button></div>
+<div style="padding: 12px 14px; border-radius: 12px; background: #0a101d; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; line-height: 20px"><div style="color: #f29b8b">- res.send(csv)</div><div style="color: #8fd6a4">+ res.send('\uFEFF' + csv)</div></div>
+</div>
+</div>
+</div>
+</div></div>
+<section id="screens" style="padding: 96px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box"><figure style="margin: 0; display: flex; flex-direction: column; gap: 14px">
+<img src="assets/office.th.jpg" alt="ออฟฟิศ: พนักงาน 5 คนที่โต๊ะ สองคนกำลังขออนุญาตรันคำสั่ง" width="1440" height="860" loading="lazy" style="display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid rgba(255,255,255,.07)">
+<figcaption style="font-size: 14px; line-height: 22px; color: #7d89a3">หน้าจอจริง: พนักงานแต่ละคนคือ Claude Code สองคนกำลังยกมือขออนุญาตรันคำสั่ง</figcaption>
+</figure></div></section>
+<section id="how" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="display: flex; flex-direction: column; gap: 20px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">ทำงานยังไง</p><h2 style="margin: 0; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.3; font-weight: 700; color: #ffffff">งานแรกเสร็จใน 5 ขั้น</h2>
+<p style="margin: 0; font-size: 18px; line-height: 30px; color: #a7b2c9; max-width: 760px">ติดตั้งครั้งเดียว ตัวติดตั้งมี Node ในตัว ไม่ต้องใช้สิทธิ์ admin และเสนอให้ติดตั้ง Claude Code ถ้ายังไม่มี</p>
+</div>
+<ol style="list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<li style="display: flex; flex-direction: column; gap: 10px; padding: 24px; background: #121b2e; border-radius: 18px">
+<span style="font-size: 32px; line-height: 40px; font-weight: 700; color: #ffc845">1</span>
+<span style="font-size: 18px; line-height: 26px; font-weight: 600; color: #ffffff">ตั้ง PIN</span>
+<span style="font-size: 15px; line-height: 24px; color: #a7b2c9">4–6 หลัก ใช้ปลดล็อกออฟฟิศทุกเครื่อง</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 10px; padding: 24px; background: #121b2e; border-radius: 18px">
+<span style="font-size: 32px; line-height: 40px; font-weight: 700; color: #ffc845">2</span>
+<span style="font-size: 18px; line-height: 26px; font-weight: 600; color: #ffffff">เพิ่มโปรเจกต์</span>
+<span style="font-size: 15px; line-height: 24px; color: #a7b2c9">เลือกโฟลเดอร์โปรเจกต์ที่มีอยู่แล้ว</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 10px; padding: 24px; background: #121b2e; border-radius: 18px">
+<span style="font-size: 32px; line-height: 40px; font-weight: 700; color: #ffc845">3</span>
+<span style="font-size: 18px; line-height: 26px; font-weight: 600; color: #ffffff">สั่งงาน</span>
+<span style="font-size: 15px; line-height: 24px; color: #a7b2c9">สร้างงานแล้วเลือกคนทำ หรือคลิกพนักงานแล้วพิมพ์</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 10px; padding: 24px; background: #121b2e; border-radius: 18px">
+<span style="font-size: 32px; line-height: 40px; font-weight: 700; color: #ffc845">4</span>
+<span style="font-size: 18px; line-height: 26px; font-weight: 600; color: #ffffff">อนุมัติแผน</span>
+<span style="font-size: 15px; line-height: 24px; color: #a7b2c9">งานใหม่เริ่มจากแผน ก่อนแตะไฟล์ใดๆ</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 10px; padding: 24px; background: #121b2e; border-radius: 18px">
+<span style="font-size: 32px; line-height: 40px; font-weight: 700; color: #ffc845">5</span>
+<span style="font-size: 18px; line-height: 26px; font-weight: 600; color: #ffffff">ตรวจงาน</span>
+<span style="font-size: 15px; line-height: 24px; color: #a7b2c9">อ่าน diff แล้วอนุมัติ หรือส่งกลับพร้อมโน้ต</span>
+</li>
+</ol>
+<p style="margin: 20px 0 0; font-size: 14px; line-height: 22px; color: #7d89a3">เดินด้วย W A S D หรือคลิก · E คุย · F ดู diff · Ctrl+K หาทุกอย่าง</p></div></section>
+<section id="why" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="display: flex; flex-direction: column; gap: 20px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">จุดเด่น</p><h2 style="margin: 0; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.3; font-weight: 700; color: #ffffff">ทุกอย่างที่หัวหน้าทีมต้องใช้ อยู่ในออฟฟิศเดียว</h2>
+</div>
+<div style="margin-top: 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; background: #121b2e; border-radius: 20px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: rgba(255,200,69,.1); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg></span>
+<h3 style="margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; color: #ffffff">ตรวจแบบหัวหน้าทีม</h3>
+<p style="margin: 0; font-size: 16px; line-height: 26px; color: #a7b2c9">รายงานกับ diff อยู่ในที่เดียว อนุมัติ ส่งกลับพร้อมโน้ต หรือย้อนการแก้ทั้งหมด</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; background: #121b2e; border-radius: 20px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: rgba(255,200,69,.1); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 11V6a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-2.5-3.5a1.5 1.5 0 0 1 2.4-1.8L8 13"/></svg></span>
+<h3 style="margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; color: #ffffff">คุณเลือกว่าอะไรรันได้</h3>
+<p style="margin: 0; font-size: 16px; line-height: 26px; color: #a7b2c9">คำสั่งที่ยังไม่อนุญาต พนักงานยกมือรอ แจ้งเตือนไปถึงมือถือ อนุญาตทีละคำสั่งได้</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; background: #121b2e; border-radius: 20px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: rgba(255,200,69,.1); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M15 15.5a5 5 0 0 1 6 3.5"/></svg></span>
+<h3 style="margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; color: #ffffff">ทำงานเป็นทีมจริง</h3>
+<p style="margin: 0; font-size: 16px; line-height: 26px; color: #a7b2c9">หัวหน้าทีมเทคนิคแบ่งงานใหญ่ QA ตรวจก่อนถึงมือคุณ และประชุมวางแผนกันได้</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; background: #121b2e; border-radius: 20px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: rgba(255,200,69,.1); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="M12 4a12 12 0 0 0 0 16"/></svg></span>
+<h3 style="margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; color: #ffffff">รับงานจากเว็บไหนก็ได้</h3>
+<p style="margin: 0; font-size: 16px; line-height: 26px; color: #a7b2c9">สอนเว็บงานครั้งเดียว ดึงงานทุกเช้า AI เสนอคนรับ เสร็จแล้วสรุปกลับไปที่หน้าเว็บ</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; background: #121b2e; border-radius: 20px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: rgba(255,200,69,.1); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M4 19h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-8"/></svg></span>
+<h3 style="margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; color: #ffffff">เห็นผลและต้นทุนทุกวัน</h3>
+<p style="margin: 0; font-size: 16px; line-height: 26px; color: #a7b2c9">เทสต์รันหลังทุกการแก้ ค่าใช้จ่ายแยกรายคน และ Log work ลงให้ทุกวัน</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; background: #121b2e; border-radius: 20px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: rgba(255,200,69,.1); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg></span>
+<h3 style="margin: 0; font-size: 21px; line-height: 30px; font-weight: 600; color: #ffffff">มือถือเป็นรีโมต</h3>
+<p style="margin: 0; font-size: 16px; line-height: 26px; color: #a7b2c9">สแกน QR ผ่าน Wi-Fi หรือ Tailscale ตอบคำขออนุญาตและสั่งงานได้จากที่ไหนก็ได้</p>
+</div>
+</div>
+<p style="margin: 24px 0 0; display: flex; gap: 10px; flex-wrap: wrap; align-items: center"><span style="font-size: 14px; line-height: 20px; color: #7d89a3; margin-right: 4px">มีให้ด้วย</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">code editor</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">git</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">แผนที่โค้ด</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">ปฏิทิน Outlook</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">สั่งด้วยเสียง</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">9 ภาษา</span><span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.06); color: #a7b2c9; font-size: 13px; line-height: 20px; font-weight: 600">Chrome extension</span></p></div></section>
+<section id="board" style="padding: 72px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box"><figure style="margin: 0; display: flex; flex-direction: column; gap: 14px">
+<img src="assets/board.th.webp" alt="บอร์ดงาน: โน้ตถึง AI ขั้นตอนที่ AI ทำ และคอลัมน์ของพนักงานแต่ละคนพร้อมปุ่มเริ่มทำ" width="2640" height="1368" loading="lazy" style="display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid rgba(255,255,255,.07)">
+<figcaption style="font-size: 14px; line-height: 22px; color: #7d89a3">บอร์ดงาน: บอก AI ว่าจะแบ่งงานยังไง ย้ายการ์ดเองได้ แล้วส่งให้ทีม</figcaption>
+</figure></div></section>
+<section id="compare" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="display: flex; flex-direction: column; gap: 20px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">เทียบกัน</p><h2 style="margin: 0; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.3; font-weight: 700; color: #ffffff">Claude Code ตัวเดิม แต่ทำงานเป็นทีม</h2>
+</div>
+<div style="margin-top: 40px; overflow-x: auto; border-radius: 20px; border: 1px solid rgba(255,255,255,.07); background: #0f1828">
+<div style="min-width: 720px">
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); font-size: 14px; line-height: 20px; font-weight: 600">
+<div style="padding: 16px 24px; color: #7d89a3">เรื่อง</div><div style="padding: 16px 24px; color: #7d89a3">Claude Code อย่างเดียว</div><div style="padding: 16px 24px; color: #ffc845; background: rgba(255,200,69,.08)">ใน Deskside Office</div>
+</div>
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; line-height: 24px">
+<div style="padding: 16px 24px; font-weight: 600; color: #eef2fa">เห็นงานทั้งทีม</div><div style="padding: 16px 24px; color: #7d89a3">สลับดูทีละหน้าต่าง terminal</div><div style="padding: 16px 24px; color: #eef2fa; background: rgba(255,200,69,.045)">ออฟฟิศเดียว เห็นว่าใครทำอะไร ใครรอคุณ</div>
+</div>
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; line-height: 24px">
+<div style="padding: 16px 24px; font-weight: 600; color: #eef2fa">ขออนุญาตคำสั่ง</div><div style="padding: 16px 24px; color: #7d89a3">นั่งเฝ้าหน้าจอเอง</div><div style="padding: 16px 24px; color: #eef2fa; background: rgba(255,200,69,.045)">ยกมือรอ แจ้งไปถึงมือถือ</div>
+</div>
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; line-height: 24px">
+<div style="padding: 16px 24px; font-weight: 600; color: #eef2fa">ตรวจงาน</div><div style="padding: 16px 24px; color: #7d89a3">เปิด git diff เอง</div><div style="padding: 16px 24px; color: #eef2fa; background: rgba(255,200,69,.045)">รายงาน + diff อนุมัติ ส่งกลับ ย้อนทั้งหมด</div>
+</div>
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; line-height: 24px">
+<div style="padding: 16px 24px; font-weight: 600; color: #eef2fa">งานจากเว็บงาน</div><div style="padding: 16px 24px; color: #7d89a3">ก็อปมาวางทีละงาน</div><div style="padding: 16px 24px; color: #eef2fa; background: rgba(255,200,69,.045)">ดึงเองทุกเช้า AI เสนอคนรับ</div>
+</div>
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; line-height: 24px">
+<div style="padding: 16px 24px; font-weight: 600; color: #eef2fa">งานใหญ่</div><div style="padding: 16px 24px; color: #7d89a3">แบ่งและสั่งเองทีละขั้น</div><div style="padding: 16px 24px; color: #eef2fa; background: rgba(255,200,69,.045)">Tech Lead แบ่ง QA ตรวจก่อนถึงคุณ</div>
+</div>
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.3fr); border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; line-height: 24px">
+<div style="padding: 16px 24px; font-weight: 600; color: #eef2fa">Timesheet</div><div style="padding: 16px 24px; color: #7d89a3">จดเองตอนเย็น</div><div style="padding: 16px 24px; color: #eef2fa; background: rgba(255,200,69,.045)">Log work ลงให้ แปลอังกฤษให้</div>
+</div>
+</div>
+</div></div></section>
+<section id="cost" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-end; justify-content: space-between">
+<div style="flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px"><p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">ค่าใช้จ่าย</p><h2 style="margin: 0; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.3; font-weight: 700; color: #ffffff">ทีมใหญ่ขึ้น โดยไม่ปล่อยให้ค่าใช้จ่ายบาน</h2><p style="margin: 0; font-size: 18px; line-height: 30px; color: #a7b2c9; max-width: 760px">ทุกงานคือ Claude Code หนึ่งรอบ ใช้โควตาแพ็กเกจหรือเครดิต API ของคุณเอง แอปช่วยให้แต่ละรอบจ่ายเท่าที่จำเป็น</p></div>
+<div style="flex: 0 1 340px; padding: 24px; border-radius: 20px; background: #121b2e; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 14px; line-height: 20px; color: #7d89a3">ตัวอย่าง: คุยต่อบทสนทนา 100k token (Opus)</span>
+<span style="display: flex; justify-content: space-between; font-size: 16px; line-height: 26px; color: #a7b2c9"><span>แคชยังอุ่น</span><b style="color: #eef2fa">$0.044</b></span>
+<span style="display: flex; justify-content: space-between; font-size: 16px; line-height: 26px; color: #a7b2c9"><span>แคชหมด ปลุกทั้งก้อน</span><b style="color: #f29b8b">$0.824</b></span>
+<span style="display: flex; justify-content: space-between; font-size: 16px; line-height: 26px; color: #a7b2c9"><span>เริ่มใหม่พร้อมสรุป</span><b style="color: #8fd6a4">≈ $0.048</b></span>
+</div>
+</div>
+<div style="margin-top: 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 24px; background: #121b2e; border-radius: 20px"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><h3 style="margin: 0; font-size: 19px; line-height: 28px; font-weight: 600; color: #ffffff">แคชหมดก็ไม่ปลุกทั้งก้อน</h3><p style="margin: 0; font-size: 15px; line-height: 24px; color: #a7b2c9">บทสนทนาใหญ่ที่พักเกิน 1 ชม. เริ่มใหม่พร้อมสรุป แทนการเขียนทั้งก้อนลงแคช</p></div>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 24px; background: #121b2e; border-radius: 20px"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/></svg><h3 style="margin: 0; font-size: 19px; line-height: 28px; font-weight: 600; color: #ffffff">โมเดลตามงาน</h3><p style="margin: 0; font-size: 15px; line-height: 24px; color: #a7b2c9">แชทใช้ Sonnet ประชุมใช้ Haiku งานแปลแบบตัดทุกอย่าง ไม่ใช้โมเดลใหญ่สุดกับทุกเรื่อง</p></div>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 24px; background: #121b2e; border-radius: 20px"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M5 7h14"/><path d="M5 12h10"/><path d="M5 17h6"/></svg><h3 style="margin: 0; font-size: 19px; line-height: 28px; font-weight: 600; color: #ffffff">ตอบสั้น</h3><p style="margin: 0; font-size: 15px; line-height: 24px; color: #a7b2c9">คำที่ AI พิมพ์แพงที่สุด โหมดตอบสั้นตัดส่วนนี้ โดยงานที่แก้ยังครบ</p></div>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 24px; background: #121b2e; border-radius: 20px"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #ffc845; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/></svg><h3 style="margin: 0; font-size: 19px; line-height: 28px; font-weight: 600; color: #ffffff">เห็นทุกบาท</h3><p style="margin: 0; font-size: 15px; line-height: 24px; color: #a7b2c9">คิดจาก usage จริงทุกรอบ แยกรายคน พร้อม % โควตาของแพ็กเกจ</p></div>
+</div>
+<p style="margin: 16px 0 0; font-size: 13px; line-height: 20px; color: #7d89a3">คำนวณจากราคา Opus ต่อล้าน token ที่แอปใช้คิดเงิน: อ่าน $4 · AI พิมพ์ $20 · อ่านแคช $0.20 · เขียนแคช 1 ชม. $8 · ข้อความใหม่และคำตอบอย่างละ 1,000 token · สรุปสมมติ 3,000 token</p></div></section>
+<section id="web" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="padding: clamp(24px, 4vw, 40px); border-radius: 24px; background: #0f1828; border: 1px solid rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 24px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">Turn any web page into work for your team</p>
+<h2 style="margin: 0; font-size: clamp(24px, 3vw, 32px); line-height: 1.35; font-weight: 700; color: #ffffff">งานในเว็บของบริษัท ไหลมาถึงโต๊ะพนักงานเอง</h2>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><span style="padding: 10px 16px; border-radius: 12px; background: #17223a; color: #eef2fa; font-size: 15px; line-height: 22px; font-weight: 600">หน้าเว็บงาน</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="flex: none; fill: none; stroke: #4d5a75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"/></svg><span style="padding: 10px 16px; border-radius: 12px; background: #17223a; color: #eef2fa; font-size: 15px; line-height: 22px; font-weight: 600">สอนเว็บครั้งเดียว</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="flex: none; fill: none; stroke: #4d5a75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"/></svg><span style="padding: 10px 16px; border-radius: 12px; background: #17223a; color: #eef2fa; font-size: 15px; line-height: 22px; font-weight: 600">ดึงทุกเช้า</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="flex: none; fill: none; stroke: #4d5a75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"/></svg><span style="padding: 10px 16px; border-radius: 12px; background: #17223a; color: #eef2fa; font-size: 15px; line-height: 22px; font-weight: 600">AI เสนอคนรับ</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="flex: none; fill: none; stroke: #4d5a75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"/></svg><span style="padding: 10px 16px; border-radius: 12px; background: #17223a; color: #eef2fa; font-size: 15px; line-height: 22px; font-weight: 600">พนักงานทำ</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="flex: none; fill: none; stroke: #4d5a75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"/></svg><span style="padding: 10px 16px; border-radius: 12px; background: rgba(255,200,69,.12); color: #ffc845; font-size: 15px; line-height: 22px; font-weight: 600">คุณอนุมัติ</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style="flex: none; fill: none; stroke: #4d5a75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M6 3l5 5-5 5"/></svg><span style="padding: 10px 16px; border-radius: 12px; background: #17223a; color: #eef2fa; font-size: 15px; line-height: 22px; font-weight: 600">สรุปกลับหน้าเว็บ</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 24px; color: #a7b2c9">ไม่ต้องสร้าง integration: เปิดหน้ารายการงาน บอกว่าอยากได้งานแบบไหน แล้ว AI เขียนสูตรอ่านหน้านั้นให้ token ยังใช้ได้ก็ดึงตรงโดยไม่เปิด Chrome</p>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 14px">
+<img src="assets/web-to-team.th.webp" alt="งานตัวอย่างหนึ่งชิ้นผ่าน 4 หน้าจอ: แถวในหน้าเว็บ ส่วนเสริม Chrome หลัง AI เรียนรู้หน้านั้น การ์ดในคอลัมน์ของพนักงาน และพนักงานกำลังทำงานในออฟฟิศ" width="2400" height="2096" loading="lazy" style="display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid rgba(255,255,255,.07)">
+<figcaption style="font-size: 14px; line-height: 22px; color: #7d89a3">ตามกรอบสีทอง: งานเดียวกันจากหน้าเว็บไปถึงโต๊ะพนักงาน หน้าจอจริง งานตัวอย่าง</figcaption>
+</figure>
+</div></div></section>
+<style>
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.flow>li{grid-column:span 2}
+.flow>li.w3{grid-column:span 3}
+.flow>li.w6{grid-column:1/-1}
+@media (max-width:900px){.flow>li,.flow>li.w3{grid-column:span 3}}
+@media (max-width:600px){.flow>li,.flow>li.w3{grid-column:1/-1}}
+</style>
+<section id="flow" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 820px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">ทีละขั้น</p>
+<h2 style="margin: 0; font-size: clamp(26px, 3.2vw, 36px); line-height: 1.3; font-weight: 700; color: #ffffff">จากหน้าเว็บ สู่งานของทีม</h2>
+<p style="margin: 0; font-size: 17px; line-height: 28px; color: #a7b2c9">ทุกขั้นที่งานหนึ่งชิ้นผ่าน ข้อมูลที่ส่งต่อไปขั้นถัดไป และทางแยกเมื่อ token หมดอายุหรือ QA ไม่ผ่าน</p>
+</div>
+
+<div style="margin-top: 44px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap"><h3 style="margin: 0; font-size: 20px; line-height: 30px; font-weight: 600; color: #ffffff"><span style="color: #ffc845">ก</span> งานเข้ามา</h3><span style="font-size: 14px; line-height: 22px; color: #7d89a3">จากเว็บงาน ถึงแผนที่ AI เสนอ</span></div>
+<ol class="flow" style="margin: 0; padding: 0; list-style: none">
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">1</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #8fb4ff">เว็บงาน</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">หน้าเว็บงาน</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">task tracker ที่ทีมใช้อยู่ เว็บไหนก็ได้</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">แถวงานใน To-Do</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">2</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #ffc845">AI</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">สอนเว็บครั้งแรก</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">AI ดู API ที่หน้าเรียก แล้วเขียนสูตรอ่านให้ ทำครั้งเดียว</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">สูตร: URL · รายการ · field</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">3</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #8fb4ff">ทริกเกอร์</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">ถึงเวลาดึง</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">กดปุ่ม สั่งจากมือถือ หรือดึงเองทุกเช้า</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">ตั้งเวลา เช่น 08:30</span></span>
+</li>
+<li class="w6" style="display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: 16px; background: #0f1828; border: 1px solid rgba(255,255,255,.07)">
+<div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap"><span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">4</span><h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">token ของเว็บงานยังใช้ได้ไหม</h4><span style="font-size: 14px; line-height: 22px; color: #7d89a3">แอปเลือกทางเอง</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 14px; background: #17223a">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #8fd6a4">ใช้ได้</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #7fd1b9">Deskside Office</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">ดึงตรงจาก server</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">เรียก API เดิมของหน้าเว็บ ไม่ต้องเปิด Chrome</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">API ตอบ 401 = ลบ token ทิ้ง</span></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 14px; background: #17223a">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #f3a78b">หมดอายุ</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #c9a7ff">Chrome extension</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">ส่วนเสริมอ่านหน้า</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">เปิดเว็บด้วย login ของคุณ ได้ token ใหม่เก็บไว้ใช้รอบหน้า</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">token เก็บฝั่ง server ไม่ส่งให้หน้าแอป</span></span>
+</div>
+</div>
+</li>
+<li class="w3" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">5</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #7fd1b9">Deskside Office</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">กล่องงานเข้า</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">รู้ว่างานไหนใหม่ อัปเดต หรือหลุด To-Do กันงานซ้ำ แจ้งมือถือ</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">แยกตามโปรเจกต์</span></span>
+</li>
+<li class="w3" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">6</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #ffc845">AI</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">AI จัดแผน</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">เสนอคนรับ ขนาดงาน ความสำคัญ ลำดับ และชี้งานที่ซ้ำกัน</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">คนรับ · S/M/L · ลำดับ</span></span>
+</li>
+</ol>
+
+<div style="height: 18px"></div>
+<div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap"><h3 style="margin: 0; font-size: 20px; line-height: 30px; font-weight: 600; color: #ffffff"><span style="color: #ffc845">ข</span> ทีมลงมือ</h3><span style="font-size: 14px; line-height: 22px; color: #7d89a3">จากบอร์ด ถึงแจ้งกลับเว็บต้นทาง</span></div>
+<ol class="flow" start="7" style="margin: 0; padding: 0; list-style: none">
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">7</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #f3a78b">คุณ</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">ดูบอร์ด</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">ย้ายการ์ดเอง หรือคัดทีละงานแบบปัด ก่อนส่งให้ทีม</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">คอลัมน์ต่อพนักงาน</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">8</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #7fd1b9">Deskside Office</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">สร้างงาน ส่งให้ทำ</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">แนบลิงก์ รายละเอียด และ checklist จากเว็บ</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">งาน #N + ลิงก์ต้นทาง</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">9</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #8fd6a4">พนักงาน</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">พนักงานลงมือ</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">วางแผนก่อนแตะไฟล์ คำสั่งใหม่ต้องยกมือขออนุญาต</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">Claude Code ในโปรเจกต์</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">10</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #8fd6a4">พนักงาน</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">QA ตรวจ</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">รันเทสต์และอ่าน diff ก่อนถึงมือคุณ</p><p style="margin: 4px 0 0; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 13px; line-height: 20px; color: #f3a78b">ไม่ผ่าน: ส่งกลับขั้น 9 ให้แก้เอง</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">ผลเทสต์ + diff</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">11</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #f3a78b">คุณ</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">คุณตรวจ</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">อ่านรายงานกับ diff แล้วอนุมัติ ส่งกลับพร้อมโน้ต หรือย้อนทั้งหมด</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">อนุมัติ = เสร็จ</span></span>
+</li>
+<li class="" style="display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #121b2e">
+<span style="font-size: 13px; line-height: 18px; font-weight: 700; color: #7d89a3">12</span>
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #c9a7ff">Chrome extension</span>
+<h4 style="margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; color: #ffffff">แจ้งกลับเว็บต้นทาง</h4>
+<p style="margin: 0; font-size: 14px; line-height: 22px; color: #a7b2c9">วางสรุปในช่องคอมเมนต์ของงาน คุณกดส่งเอง</p><p style="margin: 4px 0 0; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 13px; line-height: 20px; color: #7d89a3">แล้ววนไปงานถัดไปจากขั้น 1</p>
+<span style="margin-top: auto; padding-top: 6px; font-size: 12px; line-height: 18px; color: #7d89a3">ส่งต่อ <span style="font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; color: #a7b2c9">สถานะ · ผู้ทำ · ไฟล์</span></span>
+</li>
+</ol>
+<p style="margin: 6px 0 0; font-size: 13px; line-height: 22px; color: #7d89a3"><span style="color: #8fb4ff">เว็บงาน</span> · <span style="color: #8fb4ff">ทริกเกอร์</span> · <span style="color: #ffc845">AI</span> · <span style="color: #7fd1b9">Deskside Office</span> · <span style="color: #c9a7ff">Chrome extension</span> · <span style="color: #f3a78b">คุณ</span> · <span style="color: #8fd6a4">พนักงาน</span> = ใครทำขั้นนั้น</p>
+</div>
+</div></section>
+<section id="faq" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="display: flex; flex-direction: column; gap: 20px"><p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #ffc845">คำถามที่พบบ่อย</p><h2 style="margin: 0; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.3; font-weight: 700; color: #ffffff">ก่อนเริ่มใช้</h2></div>
+<div style="margin-top: 32px; display: flex; flex-direction: column; gap: 12px">
+<details open style="padding: 22px 26px; border-radius: 18px; background: #121b2e"><summary style="font-size: 18px; line-height: 28px; font-weight: 600; color: #ffffff">ต้องมีอะไรบ้าง</summary><p style="margin: 12px 0 0; font-size: 16px; line-height: 26px; color: #a7b2c9">Claude แบบเสียเงินหรือบัญชี Console (แพ็กเกจฟรีไม่มี Claude Code), Windows 10 หรือ 11 สำหรับตัวติดตั้ง และ Chrome หรือ Edge macOS กับ Linux รันจาก source ได้</p></details>
+<details style="padding: 22px 26px; border-radius: 18px; background: #121b2e"><summary style="font-size: 18px; line-height: 28px; font-weight: 600; color: #ffffff">ลองก่อนได้ไหม</summary><p style="margin: 12px 0 0; font-size: 16px; line-height: 26px; color: #a7b2c9">ได้ โหมดฝึก (npm run mock) ไม่ต้องมีบัญชี Claude และไม่แก้ไฟล์ใดๆ</p></details>
+<details style="padding: 22px 26px; border-radius: 18px; background: #121b2e"><summary style="font-size: 18px; line-height: 28px; font-weight: 600; color: #ffffff">ข้อมูลไปไหนบ้าง</summary><p style="margin: 12px 0 0; font-size: 16px; line-height: 26px; color: #a7b2c9">คำสั่งกับโค้ดที่พนักงานอ่าน ไปที่ Anthropic ผ่าน login Claude ของคุณเอง ที่เหลืออยู่ในเครื่อง ไม่มี server ของเรา</p></details>
+<details style="padding: 22px 26px; border-radius: 18px; background: #121b2e"><summary style="font-size: 18px; line-height: 28px; font-weight: 600; color: #ffffff">พนักงานแก้ไฟล์จริง ปลอดภัยไหม</summary><p style="margin: 12px 0 0; font-size: 16px; line-height: 26px; color: #a7b2c9">เก็บโปรเจกต์ไว้ใน git อนุญาตคำสั่งทีละคำสั่ง และย้อนการแก้ทั้งหมดของงานได้ในปุ่มเดียว</p></details>
+</div></div></section>
+<section id="start" style="padding: 112px 0 0"><div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><div style="padding: clamp(28px, 5vw, 56px); border-radius: 28px; background: #121b2e; display: flex; flex-wrap: wrap; gap: 32px; align-items: center; justify-content: space-between">
+<div style="flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: clamp(26px, 3.2vw, 36px); line-height: 1.3; font-weight: 700; color: #ffffff">เปิดออฟฟิศของคุณวันนี้</h2>
+<p style="margin: 0; font-size: 17px; line-height: 28px; color: #a7b2c9">ดาวน์โหลดตัวติดตั้งสำหรับ Windows หรือรันจาก source ด้วย npm start</p>
+</div>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<a href="https://github.com/hut5830/deskside-office/releases/latest" style="padding: 15px 26px; border-radius: 999px; background: #ffc845; color: #1d1500; font-size: 16px; line-height: 22px; font-weight: 600; text-decoration: none">ดาวน์โหลด</a>
+<a href="https://github.com/hut5830/deskside-office" style="padding: 15px 26px; border-radius: 999px; background: rgba(255,255,255,.08); color: #eef2fa; font-size: 16px; line-height: 22px; font-weight: 600; text-decoration: none">ดูบน GitHub</a>
+</div>
+</div></div></section>
+<div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; "><footer style="display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 56px 0 48px; margin-top: 96px; border-top: 1px solid rgba(255,255,255,.07); font-size: 14px; line-height: 22px; color: #7d89a3">
+<span>Deskside Office · MIT License</span><span>โปรเจกต์อิสระ ไม่ได้สร้างหรือเกี่ยวข้องกับ Anthropic</span>
+</footer></div>
+</div>
+</body>
+</html>

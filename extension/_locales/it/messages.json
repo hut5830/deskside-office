@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · Importa attività"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "Importa attività dai siti di lavoro in Deskside Office su questo PC, prepara risposte da inviare, tasto destro per nuove attività."
+  },
+  "clip": {
+    "message": "Invia il testo selezionato a Deskside Office come attività"
+  }
+}

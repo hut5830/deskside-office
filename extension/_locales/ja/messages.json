@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · タスクを取得"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "業務サイトのタスクをこの PC の Deskside Office の受信トレイに取り込み、タスクページに要約を入れて送信はご自身で。右クリックでタスクを追加。"
+  },
+  "clip": {
+    "message": "選択したテキストを Deskside Office にタスクとして送る"
+  }
+}

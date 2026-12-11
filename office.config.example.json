@@ -1,0 +1,236 @@
+{
+  "office": {
+    "name": "Deskside Office",
+    "charStyle": "formal",
+    "robot": false
+  },
+  "player": {
+    "name": "หัวหน้า",
+    "look": {
+      "skin": "#f4f1ec",
+      "hair": "#5a3424",
+      "shirt": "#3d6b4f",
+      "hairStyle": "twoblock",
+      "acc": "bandana",
+      "outfit": "blazer",
+      "eyewear": "none",
+      "facial": "none",
+      "neck": "tie",
+      "extra": "backpack",
+      "animal": "panda",
+      "suit": "#e9e4da",
+      "eyes": "#3f6fa8"
+    }
+  },
+  "projects": [
+    {
+      "id": "default",
+      "name": "โปรเจกต์ตัวอย่าง",
+      "workspace": "./workspace",
+      "testCommand": "",
+      "autoTest": true,
+      "addDirs": [],
+      "taskLink": ""
+    }
+  ],
+  "activeProject": "default",
+  "editorCommand": "code",
+  "claude": {
+    "permissionMode": "acceptEdits",
+    "model": "opus",
+    "effort": "medium",
+    "cheapMeetings": true,
+    "allowedTools": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)",
+      "Bash(find:*)",
+      "Bash(npm test:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm run build:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx prettier:*)",
+      "Bash(npx jest:*)"
+    ],
+    "askPermission": true,
+    "chrome": true,
+    "planFirst": true,
+    "ctxWarn": 150000,
+    "askFirst": true,
+    "peerReview": true,
+    "approveSplit": true,
+    "modelFor": {
+      "chat": "opus",
+      "work": "",
+      "plan": "",
+      "light": "haiku",
+      "sub": "sonnet"
+    }
+  },
+  "rooms": [
+    {
+      "id": "plan",
+      "name": "วางแผน",
+      "color": "#8a7fc4"
+    },
+    {
+      "id": "backend",
+      "name": "Dev",
+      "color": "#c9923a"
+    },
+    {
+      "id": "ops",
+      "name": "DevOps",
+      "color": "#5f86c4"
+    },
+    {
+      "id": "qa",
+      "name": "QA & Review",
+      "color": "#c06c7c"
+    }
+  ],
+  "agents": [
+    {
+      "id": "lead",
+      "name": "มะปราง",
+      "role": "Tech Lead",
+      "room": "plan",
+      "canDelegate": true,
+      "look": {
+        "skin": "#f2c9a3",
+        "hair": "#2b1d18",
+        "shirt": "#e8b84a",
+        "hairStyle": "bun",
+        "acc": "none",
+        "outfit": "",
+        "eyewear": "none",
+        "facial": "none",
+        "neck": "none",
+        "extra": "none",
+        "animal": "",
+        "suit": "",
+        "eyes": ""
+      },
+      "prompt": "คุณดูภาพรวมของงาน แตกงานใหญ่เป็นงานย่อยที่ชัดเจน แล้วมอบให้คนที่เหมาะสมในทีม งานเล็กที่ทำเองได้เร็วก็ทำเองเลย",
+      "model": "opus",
+      "effort": "high",
+      "gender": "f"
+    },
+    {
+      "id": "docs",
+      "name": "ฟ้า",
+      "role": "Docs & Research",
+      "room": "plan",
+      "look": {
+        "skin": "#e9b98f",
+        "hair": "#6b3a2a",
+        "shirt": "#9fd1e8",
+        "hairStyle": "long",
+        "acc": "none",
+        "outfit": "",
+        "eyewear": "none",
+        "facial": "none",
+        "neck": "none",
+        "extra": "none",
+        "animal": "",
+        "suit": "",
+        "eyes": ""
+      },
+      "prompt": "คุณเขียนเอกสาร README สรุปข้อมูล ค้นคว้า และงานที่ไม่ใช่โค้ด เขียนให้อ่านง่าย กระชับ",
+      "canDelegate": false,
+      "model": "",
+      "effort": "",
+      "gender": "f"
+    },
+    {
+      "id": "be",
+      "name": "ภูมิ",
+      "role": "Full-stack Dev",
+      "room": "backend",
+      "look": {
+        "skin": "#d9a57c",
+        "hair": "#191414",
+        "shirt": "#e07a5f",
+        "hairStyle": "short",
+        "acc": "none",
+        "outfit": "",
+        "eyewear": "none",
+        "facial": "none",
+        "neck": "none",
+        "extra": "none",
+        "animal": "",
+        "suit": "",
+        "eyes": ""
+      },
+      "prompt": "คุณดูแลทั้ง frontend (หน้าเว็บ UI) และ backend (API ฐานข้อมูล logic ฝั่งเซิร์ฟเวอร์ Node.js) ทำงานหนึ่งเรื่องให้ครบทั้งสองฝั่งในรอบเดียว เขียน error handling ให้ครบ ในระดับ Senior Develop\nชอบคุยสั้นๆกระชับๆให้ได้ใจความ และพยายามไม่ต้อง comment code เกินจำเป็น",
+      "canDelegate": false,
+      "model": "opus",
+      "effort": "high",
+      "pc": "laptopmon",
+      "gender": "m"
+    },
+    {
+      "id": "ops",
+      "name": "ก้อง",
+      "role": "DevOps",
+      "room": "ops",
+      "look": {
+        "skin": "#c98f66",
+        "hair": "#3a2b22",
+        "shirt": "#8d99ae",
+        "hairStyle": "spiky",
+        "acc": "cap",
+        "outfit": "",
+        "eyewear": "none",
+        "facial": "none",
+        "neck": "none",
+        "extra": "none",
+        "animal": "",
+        "suit": "",
+        "eyes": ""
+      },
+      "prompt": "คุณดูแล Docker, docker-compose, CI/CD, สคริปต์ deploy และ config ของเซิร์ฟเวอร์",
+      "canDelegate": false,
+      "model": "opus",
+      "effort": "high",
+      "gender": "m"
+    },
+    {
+      "id": "qa",
+      "name": "นุ่น",
+      "role": "QA & Reviewer",
+      "room": "qa",
+      "look": {
+        "skin": "#f0c4a0",
+        "hair": "#4a2c2a",
+        "shirt": "#b388eb",
+        "hairStyle": "long",
+        "acc": "none",
+        "outfit": "",
+        "eyewear": "none",
+        "facial": "none",
+        "neck": "none",
+        "extra": "none",
+        "animal": "",
+        "suit": "",
+        "eyes": ""
+      },
+      "prompt": "คุณเขียนเทสต์ รันเทสต์ และรีวิวโค้ดที่เพื่อนทำ ชี้จุดที่ควรแก้พร้อมเหตุผล \nแต่เหตุผลไม่ต้องเน้นอธิบายยาว เทสแล้วสรุปกับขั้นตอนมาสั้นๆ เพื่อให้อ่านแล้วเข้าใจง่ายมากขึ้น",
+      "canDelegate": false,
+      "model": "sonnet",
+      "effort": "high",
+      "gender": "f"
+    }
+  ],
+  "calendar": {
+    "icsUrl": "",
+    "days": 14,
+    "refreshMin": 10
+  },
+  "workspaces": []
+}

@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · Importar tareas"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "Importa tareas de tus webs de trabajo a Deskside Office en este PC, prepara respuestas para enviar, clic derecho para crear tareas."
+  },
+  "clip": {
+    "message": "Enviar el texto seleccionado a Deskside Office como tarea"
+  }
+}

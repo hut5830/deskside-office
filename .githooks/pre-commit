@@ -1,0 +1,3 @@
+#!/bin/sh
+# a commit that changes the Chrome extension raises its version (see ext-version.js)
+exec node "$(git rev-parse --show-toplevel)/.githooks/ext-version.js"

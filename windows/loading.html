@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Deskside Office</title>
+<link rel="icon" href="../public/icon.png">
+<!-- Shown by launcher.ps1 the moment the app is opened; switches to the office once the server answers.
+     The office page starts with the same splash and fades it out, so the switch itself is invisible. -->
+<script>(function () { var n = Date.now(), s = document.documentElement.style; s.setProperty('--spl-t', -(n % 6000) + 'ms'); s.setProperty('--spl-dot', -(n % 1200) + 'ms'); s.setProperty('--spl-say', -(n % 6000) + 'ms'); s.setProperty('--spl-st', -(n % 2400) + 'ms'); s.setProperty('--spl-fl', -(n % 3000) + 'ms'); })();</script>
+<style>
+  html, body { height: 100%; margin: 0; background: #0c1430; }
+  /* splash: identical in windows/loading.html and public/index.html so the hand-over between them doesn't show */
+  /* a desk boots up: code types itself line by line on the monitor, the coffee steams, then it starts again */
+  .splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; color: #eef2fb;
+    background: radial-gradient(ellipse at 52% 34%, rgba(127, 227, 216, .12), transparent 45%), linear-gradient(#22305c, #0c1430);
+    font: 400 15px/1.3 "Segoe UI", "Leelawadee UI", Tahoma, sans-serif; transition: opacity .9s cubic-bezier(.25, .1, .25, 1); }
+  .spl-box { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 0 16px; }
+  .spl-scene { display: block; width: 300px; max-width: 80vw; height: auto; margin-bottom: 6px; overflow: visible; }
+  .spl-line { transform-box: fill-box; transform-origin: 0 50%; animation: spl-type 6s steps(12) infinite both; }
+  .spl-cur { animation: spl-blink 1s steps(1) infinite; }
+  .spl-steam { animation: spl-steam 2.4s ease-in-out infinite both; }
+  .spl-float { animation: spl-float 3s ease-out infinite both; }
+  .spl-glow { animation: spl-glow 6s ease var(--spl-t, 0s) infinite both; }
+  .spl-title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: .4px; }
+  .spl-load { display: flex; align-items: flex-end; gap: 3px; font-size: 13px; font-weight: 600; letter-spacing: 7px; color: #ffd76a; }
+  .spl-load b { display: block; width: 4px; height: 4px; margin: 0 0 4px 1px; border-radius: 50%; background: #ffd76a; animation: spl-dot 1.2s ease-in-out infinite both; }
+  .spl-say { position: relative; width: 280px; height: 20px; }
+  .spl-say span { position: absolute; inset: 0; font-size: 14px; color: #9ba8c7; opacity: 0; animation: spl-say 6s ease infinite both; }
+  .spl-msg { margin: 0; font-size: 14px; color: #9ba8c7; }
+  .spl-msg:empty, .splash.msg .spl-say { display: none; }
+  .splash.err .spl-line, .splash.err .spl-cur, .splash.err .spl-steam, .splash.err .spl-float, .splash.err .spl-glow, .splash.err .spl-load b { animation: none; }
+  .splash.err .spl-load, .splash.err .spl-msg { color: #ffb4b4; }
+  .splash.err .spl-load b { background: #ffb4b4; }
+  @keyframes spl-type { 0% { transform: scaleX(0); opacity: 1; } 9% { transform: scaleX(1); } 86% { transform: scaleX(1); opacity: 1; } 95%, 100% { transform: scaleX(1); opacity: 0; } }
+  @keyframes spl-blink { 50% { opacity: 0; } }
+  @keyframes spl-steam { 0% { opacity: 0; transform: translateY(6px); } 30% { opacity: .7; } 100% { opacity: 0; transform: translateY(-16px); } }
+  @keyframes spl-float { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-34px); } }
+  @keyframes spl-glow { 0% { opacity: .2; } 10% { opacity: 1; } 86% { opacity: 1; } 96%, 100% { opacity: .2; } }
+  @keyframes spl-dot { 0%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.25); } }
+  @keyframes spl-say { 0% { opacity: 0; transform: translateY(6px); } 6%, 28% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: translateY(-6px); } }
+  @media (prefers-reduced-motion: reduce) { .spl-line, .spl-cur, .spl-steam, .spl-float, .spl-glow, .spl-load b, .spl-say span { animation: none; opacity: 1; } .spl-say span + span { display: none; } .splash { transition: none; } }
+</style>
+</head>
+<body>
+  <div class="splash" id="splash"><div class="spl-box"><svg class="spl-scene" xmlns="http://www.w3.org/2000/svg" viewBox="320 66 260 232" aria-hidden="true"><defs><linearGradient id="spl-oak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ddb87c"/><stop offset="1" stop-color="#bf965a"/></linearGradient><radialGradient id="spl-scr" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#7fe3d8" stop-opacity=".35"/><stop offset="1" stop-color="#7fe3d8" stop-opacity="0"/></radialGradient></defs><ellipse cx="445" cy="282" rx="120" ry="12" fill="rgba(0,0,0,.28)"/><g fill="#1b2340"><rect x="333" y="160" width="6" height="64"/><rect x="487" y="240" width="6" height="40"/><rect x="556" y="205" width="6" height="56"/></g><polygon points="400,120 560,200 490,235 330,155" fill="url(#spl-oak)"/><polygon points="330,155 490,235 490,246 330,166" fill="#a9844c"/><polygon points="490,235 560,200 560,211 490,246" fill="#8f6f3f"/><ellipse class="spl-glow" cx="468" cy="150" rx="90" ry="60" fill="url(#spl-scr)"/><polygon points="458,174 472,181 472,193 458,186" fill="#2b3150"/><polygon points="440,186 492,212 480,218 428,192" fill="#2b3150"/><polygon points="404,150 526,211 526,137 404,76" fill="#141a30" stroke="#3a4670" stroke-width="2"/><polygon points="410,149 520,204 520,140 410,85" fill="#0b1226"/><g transform="matrix(1,0.5,0,1,410,85)"><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 0s)" x="8" y="8" width="44" height="4" rx="2" fill="#ffc845"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 0.5s)" x="14" y="17" width="70" height="4" rx="2" fill="#7fe3d8"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 1s)" x="14" y="26" width="56" height="4" rx="2" fill="#e88aa6"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 1.5s)" x="20" y="35" width="62" height="4" rx="2" fill="#7fe3d8"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 2s)" x="14" y="44" width="38" height="4" rx="2" fill="#b9c3e0"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 2.5s)" x="8" y="53" width="24" height="4" rx="2" fill="#ffc845"/><rect class="spl-cur" x="36" y="52" width="3" height="6" fill="#eef2fb"/></g><polygon points="372,176 432,206 418,213 358,183" fill="#e6e0d2"/><polygon points="358,183 418,213 418,216 358,186" fill="#b8b1a2"/><g stroke="#cfc8b8" stroke-width="1" opacity=".7"><path d="M376 182l48 24M370 186l48 24M366 190l40 20"/></g><ellipse cx="448" cy="222" rx="9" ry="5" fill="#e6e0d2"/><path d="M512 214v12a10 5 0 0 0 20 0v-12z" fill="#f4ecdc"/><ellipse cx="522" cy="214" rx="10" ry="5" fill="#6b4226"/><path d="M532 217a5 5 0 0 1 0 8" fill="none" stroke="#f4ecdc" stroke-width="2.5"/><path class="spl-steam" style="animation-delay: calc(var(--spl-st, 0s) + 0s)" d="M518 206c-3-4 3-6 0-10" fill="none" stroke="#dfe6f5" stroke-width="2" stroke-linecap="round"/><path class="spl-steam" style="animation-delay: calc(var(--spl-st, 0s) + 1.2s)" d="M526 206c-3-4 3-6 0-10" fill="none" stroke="#dfe6f5" stroke-width="2" stroke-linecap="round"/><text class="spl-float" style="animation-delay: calc(var(--spl-fl, 0s) + 0s)" x="540" y="104" fill="#ffc845" font-family="Consolas, monospace" font-size="16" font-weight="700">&lt;/&gt;</text><text class="spl-float" style="animation-delay: calc(var(--spl-fl, 0s) + 1.5s)" x="372" y="96" fill="#7fe3d8" font-family="Consolas, monospace" font-size="13" font-weight="700">{ }</text></svg><div class="spl-title">Deskside Office</div><div class="spl-load" aria-label="Loading">LOADING<b style="animation-delay: calc(var(--spl-dot, 0s) + 0s)"></b><b style="animation-delay: calc(var(--spl-dot, 0s) + 0.2s)"></b><b style="animation-delay: calc(var(--spl-dot, 0s) + 0.4s)"></b></div><div class="spl-say"><span style="animation-delay: calc(var(--spl-say, 0s) + 0s)">Opening the editor</span><span style="animation-delay: calc(var(--spl-say, 0s) + 2s)">Reading the project</span><span style="animation-delay: calc(var(--spl-say, 0s) + 4s)">Ready to work</span></div><p class="spl-msg" id="splMsg"></p></div></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const port = Number(q.get('port')) || 4173;
+  // localhost, not 127.0.0.1: Windows Hello (passkeys) needs a site name; the page moves settings over itself (app.js)
+  const office = `http://localhost:${port}/`;
+  const msg = document.getElementById('splMsg');
+  const splash = document.getElementById('splash');
+  const started = Date.now();
+  // a status line takes the place of the rotating "Laying the floor…" lines
+  const tell = (text) => { msg.textContent = text; splash.classList.add('msg'); };
+  if (q.get('setup')) tell('First run: installing, see the black window for progress');
+
+  // a no-cors fetch resolves once anything answers on the port, and rejects while the server is still starting
+  async function check() {
+    try {
+      await fetch(`${office}api/ping`, { mode: 'no-cors', cache: 'no-store' });
+      location.replace(office);
+      return;
+    } catch { /* not up yet */ }
+    const s = (Date.now() - started) / 1000;
+    if (!q.get('setup')) {
+      if (s > 60) {
+        splash.classList.add('err');
+        tell('The server did not start. See data\\server-error.log');
+      } else if (s > 8) tell('Still starting, this can take a moment');
+    }
+    setTimeout(check, 250);
+  }
+  check();
+</script>
+</body>
+</html>

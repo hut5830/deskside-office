@@ -1,0 +1,12 @@
+node_modules/
+data/
+workspace/
+# private: calendar link, tokens in allowed tools, local paths (a fresh clone starts from office.config.example.json)
+office.config.json
+office.config.json.tmp
+# backups of the config (same private data)
+office.config.*.json
+!office.config.example.json
+.superdesign/
+dist/
+office.config.json.*

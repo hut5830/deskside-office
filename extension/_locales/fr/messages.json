@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Deskside Office · Récupérer les tâches"
+  },
+  "short_name": {
+    "message": "Deskside Office"
+  },
+  "description": {
+    "message": "Récupère les tâches de vos sites de travail dans Deskside Office sur ce PC, prépare vos réponses, clic droit pour créer une tâche."
+  },
+  "clip": {
+    "message": "Envoyer le texte sélectionné à Deskside Office comme tâche"
+  }
+}

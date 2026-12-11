@@ -1,0 +1,49 @@
+# Publishes the project's web page (site/) to GitHub Pages.
+#   Runs when site/ or the screenshots in .github/assets change on main, or by hand (Actions → Pages → Run workflow).
+#   Once per repo: Settings → Pages → Build and deployment → Source: GitHub Actions.
+# The screenshots and the icon are copied in at build time, so the repo keeps one copy of each.
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/assets/**', 'public/icon-512.png', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add the screenshots and the icon
+        run: |
+          mkdir -p site/assets
+          cp .github/assets/office.th.jpg .github/assets/board.th.webp .github/assets/web-to-team.th.webp site/assets/
+          cp public/icon-512.png site/icon.png
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
