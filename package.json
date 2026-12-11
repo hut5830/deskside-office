@@ -1,6 +1,6 @@
 {
   "name": "deskside-office",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Pixel office where Claude Code agents work in rooms by department",
   "main": "server.js",
   "scripts": {
