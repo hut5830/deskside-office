@@ -31,6 +31,17 @@ const { createUpdater } = require('./lib/update');
 const { createMail } = require('./lib/mail');
 const I18N = require('./public/i18n.js');
 const { splitTests } = require('./lib/testsplit');
+const { scanSkills, findSkill, skillNames, skillFile } = require('./lib/skills');
+// auto = only when the run needs it, all = every run (as before 13 Dec 2026), off = never
+const REACH_MODES = ['auto', 'all', 'off'];
+// words in a message that turn the claude.ai connectors on for that run (lower case, matched anywhere in the text)
+const CONNECTOR_WORDS = ['gmail', 'อีเมล', 'google drive', 'ไดรฟ์', 'google calendar', 'ปฏิทิน google', 'google doc', 'google sheet', 'ชีต', 'google slide', 'สไลด์', 'claude docs'];
+const RULES_EVERY = 10;
+const rulesEveryOf = (v) => (v === undefined || v === null || v === '' ? RULES_EVERY : Math.min(50, Math.max(1, Math.round(Number(v)) || RULES_EVERY)));
+function cleanWords(v, dflt) {
+  if (!Array.isArray(v)) return dflt.slice();
+  return [...new Set(v.map((w) => String(w).trim().toLowerCase()).filter((w) => w.length >= 2 && w.length <= 40))].slice(0, 40);
+}
 
 const ROOT = __dirname;
 const ARGV = process.argv.slice(2);
@@ -332,6 +343,11 @@ function normalizeConfig(c) {
     .filter((w) => w.path && path.isAbsolute(w.path)).slice(0, 12);
   c.claude = Object.assign({ permissionMode: 'acceptEdits', model: '', effort: '', cheapMeetings: true, allowedTools: [], askPermission: true, chrome: false, planFirst: false, ctxWarn: 150000, askFirst: true, peerReview: true, approveSplit: true }, c.claude || {});
   if (!c.claude.model) c.claude.model = '';
+  // what each run loads besides the office's own tools (settings → สิ่งที่ส่งให้ AI ทุกรอบ, 13 Dec 2026)
+  if (!REACH_MODES.includes(c.claude.skills)) c.claude.skills = 'auto';
+  if (!REACH_MODES.includes(c.claude.connectors)) c.claude.connectors = 'auto';
+  c.claude.connectorWords = cleanWords(c.claude.connectorWords, CONNECTOR_WORDS);
+  c.claude.rulesEvery = rulesEveryOf(c.claude.rulesEvery);
   c.claude.modelFor = Object.assign({ chat: 'sonnet', work: '', plan: '', light: 'haiku', sub: 'sonnet' }, c.claude.modelFor || {});
   if (!EFFORTS.includes(c.claude.effort)) c.claude.effort = '';
   // auto-compact threw away what a warm conversation already knew, so the next question re-read the same files:
@@ -1508,7 +1524,7 @@ function noteLine(task, fallback) {
 
 // The code map tools (code_map / code_search / code_impact) stay available and describe themselves; the intro no longer
 // tells agents to use them first or before every edit (removed 25 Nov 2026: it pulled agents away from reading the real code)
-function intro(agent) {
+function intro(agent, cwd = '') {
   const lines = [
     // quoted and "word for word": the model used to shorten "Software Developer (Full-Stack)" to "Full-Stack Developer"
     `คุณคือ "${agent.name}" ตำแหน่ง "${agent.role || 'สมาชิกทีม'}" (เวลาแนะนำตัวใช้ชื่อตำแหน่งนี้ตรงตามนี้) ในทีม "${config.office.name}" ห้อง ${roomName(agent.room)}`,
@@ -1531,6 +1547,7 @@ function intro(agent) {
   }
   lines.push(
     `ถ้าต้องอ่านหรือแก้ไฟล์นอกโฟลเดอร์ที่เข้าถึงได้ ให้เขียนบรรทัด [[ADD_DIR: path เต็มของโฟลเดอร์]] แล้วจบรอบนี้ รอ${config.player.name}กดอนุญาต (ระบบจะสั่งให้ทำต่อเอง)`,
+    ...[skillIntro(cwd)].filter(Boolean),
     '---'
   );
   return lines.filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n') + '\n';
@@ -1563,7 +1580,8 @@ function buildPrompt(agent, task, hasSession, head = hasSession ? '' : intro(age
   }
   if (task.mode === 'chat' && task.call) return head + `(${styleRule(agent, task)})\n${callRule(agent)}\n${wsLine(task)}${config.player.name} (ทางโทรศัพท์): ${task.text}`;
   if (task.mode === 'chat' || !tk) {
-    return head + `(${styleRule(agent, task)} ${LOG_RULE})\n${wsLine(task)}${task.mode === 'chat' ? topicRule(agent.id) + sendRule(agent) + shotRule() : ''}${refBlock(task.ref)}${fromAgent ? fromAgent.name : config.player.name}: ${task.text}` + (task.images ? `\n(แนบรูป ${task.images.length} รูป)` : '');
+    const brief = task.mode === 'chat' && task.rules && !task.rules.full;
+    return head + (brief ? RULES_BRIEF : `(${styleRule(agent, task)} ${LOG_RULE})\n`) + `${wsLine(task)}${task.mode === 'chat' ? topicRule(agent.id) + (brief ? '' : sendRule(agent) + shotRule()) : ''}${refBlock(task.ref)}${fromAgent ? fromAgent.name : config.player.name}: ${task.text}` + (task.images ? `\n(แนบรูป ${task.images.length} รูป)` : '');
   }
   const open = tickets.filter((t) => t.assignee === agent.id && t.id !== tk.id && t.status !== 'done').slice(-5)
     .map((t) => `#${t.no} ${t.title} (${STATUS_TH[t.status]}${t.priority === 'high' ? ', ด่วน' : ''})`).join(', ');
@@ -1597,6 +1615,166 @@ function buildPrompt(agent, task, hasSession, head = hasSession ? '' : intro(age
     noteLine(task, `${config.player.name} ตรวจงานรอบก่อนแล้วขอให้แก้`) +
     (open ? `งานอื่นของคุณที่ยังค้าง: ${open}\n` : '') + prio + shotRule() +
     delegateRule(agent, task, 'work') + askRule(task) + styleRule(agent, task) + '\n' + LOG_RULE + '\n' + STATUS_RULE;
+}
+
+/* ---------------- what each run loads: the computer's skills and the claude.ai connectors, only when needed ---------------- */
+// 13 Dec 2026, measured with Haiku: Claude Code's list of this computer's skills is ~14k tokens and the claude.ai
+// connectors (Gmail, Drive …) ~4k, in every agent's conversation and read again at every step (≈1,660 steps in 14 days),
+// while no agent had opened a skill in that time. Off by default: an agent opens a skill through the office's tool
+// `skill`, a message naming /skill turns them on for that run, a message naming Gmail/Drive … the connectors.
+// Turning either on in a running conversation keeps the cache (tested: ~10k written once, the rest read).
+const REACH_FILE = path.join(DATA_DIR, 'reach.json');
+const reach = Object.assign({ plugins: {}, skills: [], connectors: [], used: {} }, readJSON(REACH_FILE, {}) || {});
+let reachTimer = null;
+function reachSave() {
+  clearTimeout(reachTimer);
+  reachTimer = setTimeout(() => { try { fs.writeFileSync(REACH_FILE, JSON.stringify(reach)); } catch { /* next time */ } }, 2000);
+}
+const cwdKey = (d) => { const p = path.resolve(String(d || '.')); return process.platform === 'win32' ? p.toLowerCase() : p; };
+// what Claude Code said it loaded (its init line): the plugins for this folder, the skills by name (built-in ones too), the connectors
+function reachSeen(cwd, j) {
+  const k = cwdKey(cwd);
+  if (Array.isArray(j.plugins)) {
+    const pl = j.plugins.filter((p) => p && p.name && p.path && p.path !== 'builtin' && path.isAbsolute(String(p.path))).map((p) => ({ name: String(p.name), path: String(p.path) }));
+    if (JSON.stringify(pl) !== JSON.stringify(reach.plugins[k])) {
+      reach.plugins[k] = pl;
+      const keys = Object.keys(reach.plugins);
+      if (keys.length > 30) delete reach.plugins[keys[0]];
+      skillCache.delete(k);
+      reachSave();
+    }
+  }
+  if (Array.isArray(j.skills) && j.skills.length) {
+    const sk = j.skills.map(String).slice(0, 300);
+    if (sk.join() !== reach.skills.join()) { reach.skills = sk; reachSave(); }
+  }
+  if (Array.isArray(j.mcp_servers)) {
+    const cs = j.mcp_servers.filter((m) => m && m.source === 'claudeai').map((m) => String(m.name).replace(/^claude\.ai /, ''));
+    if (cs.length && cs.join() !== reach.connectors.join()) { reach.connectors = cs; reachSave(); }
+  }
+}
+function reachUse(name) {
+  const u = reach.used[name] || { n: 0 };
+  reach.used[name] = { n: u.n + 1, at: now() };
+  reachSave();
+}
+// until a run has said which plugins it loaded in a folder: `claude plugin list` (no model call)
+const pluginList = { at: 0, items: null, loading: false };
+function loadPluginList() {
+  if (ENV.mock || pluginList.loading) return;
+  pluginList.loading = true;
+  runClaude(['plugin', 'list', '--json'], { timeout: 60000 }).then(({ code, out }) => {
+    pluginList.loading = false;
+    pluginList.at = now();
+    const j = code === 0 ? jsonOf(out) : null;
+    if (Array.isArray(j)) { pluginList.items = j; skillCache.clear(); }
+  });
+}
+setTimeout(loadPluginList, 3000);
+function pluginsFor(k) {
+  if (reach.plugins[k]) return reach.plugins[k];
+  return (pluginList.items || []).filter((p) => p && p.enabled !== false && p.installPath && (!['local', 'project'].includes(p.scope) || (p.projectPath && cwdKey(p.projectPath) === k)))
+    .map((p) => ({ name: String(p.id || '').split('@')[0], path: String(p.installPath) }));
+}
+const skillCache = new Map();   // folder → { at, list }
+function skillCatalog(cwd) {
+  const dir = cwd || projectDir(), k = cwdKey(dir);
+  const c = skillCache.get(k);
+  if (c && now() - c.at < 60000) return c.list;
+  if (now() - pluginList.at > 10 * 60000) loadPluginList();
+  const list = scanSkills({ plugins: pluginsFor(k), home: os.homedir(), cwd: dir });
+  skillCache.set(k, { at: now(), list });
+  return list;
+}
+// one line in the intro (the base conversation): the names only, the guide comes through the tool
+function skillIntro(cwd) {
+  if (!cwd || config.claude.skills !== 'auto') return '';
+  const list = skillCatalog(cwd);
+  if (!list.length) return '';
+  return `skill ที่ติดตั้งในเครื่องนี้ (ไม่ได้โหลดมาด้วยเพื่อประหยัด token): ${skillNames(list)}\n` +
+    `ถ้างานตรงกับ skill ไหน เรียก ${SKILL_TOOL} name=ชื่อ skill เพื่ออ่านคู่มือแล้วทำตาม งานที่ไม่เกี่ยวไม่ต้องเปิด`;
+}
+// this run: skills on when the message names one as /name, connectors on when it names Gmail, Drive …
+function reachOf(agent, task) {
+  const out = { skills: config.claude.skills === 'all', connectors: config.claude.connectors === 'all', note: '' };
+  const tk = task.ticketId ? ticketById(task.ticketId) : null;
+  const text = [task.text, task.note, tk && tk.title, tk && tk.detail].filter(Boolean).join('\n');
+  if (!text) return out;
+  if (config.claude.skills === 'auto') {
+    const list = skillCatalog(task.ws || workdirPath(agent)), seen = reach.skills.map((name) => ({ name }));
+    for (const m of text.matchAll(/(?:^|[\s(])\/([a-z0-9][\w:.-]{1,80})/gi)) {
+      const hit = findSkill(list, m[1].replace(/[.:]+$/, '')) || findSkill(seen, m[1].replace(/[.:]+$/, ''));
+      if (!hit) continue;
+      out.skills = true;
+      out.note = `\n(${config.player.name}เรียก skill /${hit.name}: เปิดด้วยเครื่องมือ Skill ก่อนทำงาน)`;
+      reachUse(hit.name);
+      break;
+    }
+  }
+  if (config.claude.connectors === 'auto') {
+    const low = text.toLowerCase();
+    if ((config.claude.connectorWords || []).some((w) => low.includes(w))) out.connectors = true;
+  }
+  return out;
+}
+// the skill tool: no name = the list (or a search), a name = its SKILL.md, a name + file = a file in its folder
+function skillLookup(j) {
+  const agent = agentById(String(j.agentId || ''));
+  const rr = agent ? ensureRt(agent.id) : null;
+  const list = skillCatalog((rr && rr.wsRun) || (agent ? workdirPath(agent) : projectDir()));
+  if (!list.length) return 'เครื่องนี้ไม่มี skill ที่เปิดได้';
+  const name = clip(String(j.name || '').trim(), 120);
+  if (name) {
+    const s = findSkill(list, name);
+    if (!s) return `ไม่พบ skill "${name}" ที่มี: ${skillNames(list)}`;
+    if (j.file) {
+      const f = skillFile(s, clip(String(j.file), 300));
+      return f ? `ไฟล์ ${f.path}\n\n${clip(f.text, 60000)}` : `ไม่พบไฟล์ "${j.file}" ในโฟลเดอร์ของ skill ${s.name}`;
+    }
+    let text;
+    try { text = fs.readFileSync(s.file, 'utf8'); } catch (e) { return `อ่านคู่มือของ ${s.name} ไม่ได้: ${e.message}`; }
+    reachUse(s.name);
+    return `skill ${s.name}\nโฟลเดอร์ของ skill: ${s.dir} (ไฟล์ที่คู่มืออ้างถึง เช่น references/… เปิดด้วยเครื่องมือนี้ name=${s.name} file=path ในโฟลเดอร์นั้น)\n\n${clip(text, 60000)}`;
+  }
+  const q = String(j.query || '').trim().toLowerCase();
+  const hits = q ? list.filter((s) => `${s.name} ${s.desc}`.toLowerCase().includes(q)) : list;
+  if (!hits.length) return `ไม่พบ skill ที่ตรงกับ "${q}" ที่มี: ${skillNames(list)}`;
+  return hits.map((s) => `${s.name}: ${s.desc || '-'}`).join('\n');
+}
+
+/* ---------------- the chat's rules: in full on the first message, then every N messages ---------------- */
+// 13 Dec 2026: every chat message carried ~1,800 characters of rules (Caveman, LOG, SEND, page shots) for a message
+// of ~57; a 25-message conversation held 25 copies, read again at every step. The rules stay in the conversation,
+// so the messages between carry one short line; in full again every claude.rulesEvery messages (the far end of a
+// long conversation is followed less), when they change (Caveman, the team), and in every new conversation.
+const RULES_BRIEF = '(กฎการตอบ [[LOG]] และ [[SEND]] ที่ส่งไว้ก่อนหน้าในบทสนทนานี้ยังใช้ทุกข้อ)\n';
+const ruleState = new Map();   // session id → { sig, n: messages since the rules went in full }
+const chatRules = (agent, task) => `(${styleRule(agent, task)} ${LOG_RULE})\n${sendRule(agent)}${shotRule()}`;
+function rulesPlan(agent, r, task) {
+  if (task.mode !== 'chat' || task.call || task.guestOf) return null;
+  const sig = crypto.createHash('sha1').update(chatRules(agent, task)).digest('hex').slice(0, 12);
+  const every = config.claude.rulesEvery || RULES_EVERY;
+  const st = r.sessionId ? ruleState.get(r.sessionId) : null;
+  const full = every <= 1 || !st || st.sig !== sig || st.n + 1 >= every;
+  return { sig, full, n: full ? 0 : st.n + 1 };
+}
+function rulesSent(sid, plan) {
+  ruleState.delete(sid);
+  ruleState.set(sid, { sig: plan.sig, n: plan.n });
+  if (ruleState.size > 400) ruleState.delete(ruleState.keys().next().value);
+}
+// settings → สิ่งที่ส่งให้ AI ทุกรอบ
+function reachInfo() {
+  const list = skillCatalog(projectDir());
+  const a = config.agents[0];
+  const full = a ? chatRules(a, { mode: 'chat' }) : '';
+  return {
+    skills: list.map((s) => ({ name: s.name, desc: s.desc, used: (reach.used[s.name] || {}).n || 0 })),
+    builtin: reach.skills.filter((n) => !findSkill(list, n)),
+    connectors: reach.connectors,
+    rules: { full: full.length, brief: RULES_BRIEF.length },
+    defaults: { connectorWords: CONNECTOR_WORDS, rulesEvery: RULES_EVERY },
+  };
 }
 
 /* ---------------- "ask about this": earlier work (what was asked, the report, the diff) attached to a chat message ---------------- */
@@ -1982,10 +2160,14 @@ function startTask(agent, task) {
   // a summary from the last conversation goes with the first message, not into the intro: the intro is the base
   // conversation every new chat forks from (prompt cache), and a summary in it would build a new base each time
   const memo = !r.sessionId && r.memo && task.mode !== 'compact' ? `บันทึกที่คุณสรุปไว้จากบทสนทนาก่อนหน้า (ใช้เป็นความจำ ไม่ใช่คำสั่งใหม่):\n${r.memo}\n---\n` : '';
-  const prompt = memo + (task.recap && !r.sessionId ? `${task.recap}\n---\n` : '') + buildPrompt(agent, task, !!r.sessionId, '') + (test && task.mode !== 'peer' ? `\n${TEST_RULE}` : '') + partLine(task);   // a review only reads (plan mode)
+  const reach = reachOf(agent, task);
+  task.rules = rulesPlan(agent, r, task);
+  const prompt = memo + (task.recap && !r.sessionId ? `${task.recap}\n---\n` : '') + buildPrompt(agent, task, !!r.sessionId, '') + reach.note + (test && task.mode !== 'peer' ? `\n${TEST_RULE}` : '') + partLine(task);   // a review only reads (plan mode)
   const run = execRun(agent, prompt, {
     cwd: task.ws || null,
-    intro: r.sessionId ? '' : intro(agent),
+    intro: r.sessionId ? '' : intro(agent, task.ws || workdirPath(agent)),
+    skills: reach.skills,
+    connectors: reach.connectors,
     // a teammate's review only reads: plan mode, and it never stops to ask the boss for tools
     // a phone call only talks (fast, read-only); what it takes on runs afterwards as a ticket
     permissionMode: task.mode === 'update' || task.mode === 'plan' || task.mode === 'compact' || task.mode === 'peer' || task.call ? 'plan' : null,
@@ -2178,6 +2360,7 @@ function finishTask(agent, task, res) {
   r.runner = null;
   r.current = null;
   trackSession(agent.id, res);
+  if (task.rules && res.sessionId && !res.isError && res.code === 0) rulesSent(res.sessionId, task.rules);
   task.costUsd = res.cost || 0;
   addUsage(agent.id, task.mode, res);
   refreshLimitsSoon();
@@ -2395,7 +2578,7 @@ function permitConfig(agent, withAsk = true) {
     const dir = path.join(DATA_DIR, 'mcp');
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${agent.id}${withAsk ? '' : '-h'}.json`);
-    const env = { AO_PERMIT_URL: `http://127.0.0.1:${PORT}/api/permit`, AO_PERMIT_KEY: PERMIT_KEY, AO_AGENT: agent.id, AO_TOOLS: withAsk ? 'ask,history,code,shot' : 'history,code,shot' };
+    const env = { AO_PERMIT_URL: `http://127.0.0.1:${PORT}/api/permit`, AO_PERMIT_KEY: PERMIT_KEY, AO_AGENT: agent.id, AO_TOOLS: (withAsk ? 'ask,history,code,shot' : 'history,code,shot') + (config.claude.skills === 'auto' ? ',skill' : '') };
     fs.writeFileSync(file, JSON.stringify({ mcpServers: { office: { command: process.execPath, args: [path.join(ROOT, 'lib', 'permit-mcp.js')], env } } }));
     return file;
   } catch { return null; }
@@ -2608,7 +2791,7 @@ function pickModel(agent, r, kind) {
 }
 
 // Returns { stop(), done: Promise<{code, result, isError, cost, sessionId, stderr}> }
-function execRun(agent, prompt, { permissionMode = null, effort = null, permit = false, images = null, kind = '', intro = '', onEvent = () => {}, mock = {}, cwd: inDir = null, partial = false } = {}) {
+function execRun(agent, prompt, { permissionMode = null, effort = null, permit = false, images = null, kind = '', intro = '', onEvent = () => {}, mock = {}, cwd: inDir = null, partial = false, skills = null, connectors = null } = {}) {
   const r = ensureRt(agent.id);
   const gen = generation;
   const live = () => !!inDir || gen === generation;
@@ -2645,7 +2828,7 @@ function execRun(agent, prompt, { permissionMode = null, effort = null, permit =
     // requested.", empty result) and the real prompt is worked on after it. Ending the run 8 s after that first result
     // showed "เสร็จแล้ว" with nothing done (1 Dec 2026). Still working = wait for the next result
     if (resultTimer && j.type !== 'result' && (j.type === 'assistant' || j.type === 'stream_event')) { clearTimeout(resultTimer); resultTimer = null; }
-    if (j.type === 'system' && j.subtype === 'init' && j.session_id) out.sessionId = j.session_id;
+    if (j.type === 'system' && j.subtype === 'init' && j.session_id) { out.sessionId = j.session_id; reachSeen(cwd, j); }
     // "<synthetic>" = Claude Code's own line (5-hour limit, "No response requested."): no model call, nothing cached
     const mu0 = j.type === 'assistant' && j.message && j.message.usage && j.message.model !== '<synthetic>' ? j.message.usage : null;
     if (mu0) { own.set(j.message.id || own.size, { u: mu0, tok: tokensOf(mu0), usd: usagePrice(j.message.model, mu0) }); out.real = true; }
@@ -2703,13 +2886,17 @@ function execRun(agent, prompt, { permissionMode = null, effort = null, permit =
     if (!inDir) for (const d of extraDirs()) args.push('--add-dir', d);   // the project's extra folders are not a workspace's
     // Claude in Chrome: work runs only (not meetings / update asks / QA / compact), needs the extension in Chrome
     if (permit && config.claude.chrome) args.push('--chrome');
+    // the computer's skills: their list is ~14k tokens read again at every step; off unless this run asked for one
+    if (!(skills ?? config.claude.skills === 'all')) args.push('--disable-slash-commands');
     // looking up the office's history is read-only: allowed outright, never a permission card
-    args.push('--allowedTools', [...(Array.isArray(config.claude.allowedTools) ? config.claude.allowedTools : []), HISTORY_TOOL, WORK_TOOL, WL_TOOL, SHOT_TOOL, ...CODE_TOOLS].join(','));
+    args.push('--allowedTools', [...(Array.isArray(config.claude.allowedTools) ? config.claude.allowedTools : []), HISTORY_TOOL, WORK_TOOL, WL_TOOL, SHOT_TOOL, SKILL_TOOL, ...CODE_TOOLS].join(','));
     const ask = permit && config.claude.askPermission !== false;
     const mcp = permitConfig(agent, ask);
     if (mcp) args.push('--mcp-config', mcp);
     if (mcp && ask) args.push('--permission-prompt-tool', 'mcp__office__ask');
-    return { flags: args, env: childEnv(mcp && !process.env.MCP_TOOL_TIMEOUT ? { MCP_TOOL_TIMEOUT: String(PERMIT_WAIT + 60000) } : {}) };
+    // the claude.ai connectors (Gmail, Drive …) leave with this variable; the project's own MCP servers and Chrome stay
+    const conn = connectors ?? config.claude.connectors === 'all';
+    return { flags: args, env: childEnv({ ...(mcp && !process.env.MCP_TOOL_TIMEOUT ? { MCP_TOOL_TIMEOUT: String(PERMIT_WAIT + 60000) } : {}), ...(conn ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) }) };
   };
   const start = (withEffort, fork = null) => {
     const { flags, env } = runFlags(withEffort);
@@ -3478,7 +3665,7 @@ function handleMessage(ws, msg) {
       const a = agentById(msg.agentId);
       if (!a) throw new Error('ไม่พบเอเจนต์นี้');
       const sample = { id: 'peek', mode: 'chat', from: 'user', agentId: a.id, text: '‹ข้อความที่คุณพิมพ์›' };
-      send(ws, { t: 'prompt-peek', agentId: a.id, intro: intro(a), each: buildPrompt(a, sample, true) });
+      send(ws, { t: 'prompt-peek', agentId: a.id, intro: intro(a, workdirPath(a)), each: buildPrompt(a, sample, true), brief: buildPrompt(a, { ...sample, rules: { full: false } }, true), every: config.claude.rulesEvery || RULES_EVERY });
       break;
     }
     case 'save-commands':
@@ -4110,6 +4297,10 @@ function handleMessage(ws, msg) {
       break;
     }
     // the work log of one task (every tool call: input, output, outcome), for the terminal view and the chat
+    case 'reach-info': {   // settings → สิ่งที่ส่งให้ AI ทุกรอบ: the skills an agent can open, the connectors, the rules' size
+      send(ws, { t: 'reach-info', reqId: msg.reqId, ...reachInfo() });
+      break;
+    }
     case 'trace-get': {
       const id = String(msg.taskId || '');
       if (!/^[\w-]{1,80}$/.test(id)) throw new Error('ไม่พบงานนี้');
@@ -4709,6 +4900,10 @@ function handleMessage(ws, msg) {
       config.claude.planFirst = !!st.planFirst;
       if (st.askFirst !== undefined) config.claude.askFirst = !!st.askFirst;      if (st.coldReset !== undefined) config.claude.coldReset = !!st.coldReset;      if (st.autoCompact !== undefined) config.claude.autoCompact = !!st.autoCompact;      if (st.caveman !== undefined) config.claude.caveman = !!st.caveman;      if (st.peerReview !== undefined) config.claude.peerReview = !!st.peerReview;
       if (st.approveSplit !== undefined) config.claude.approveSplit = !!st.approveSplit;
+      if (REACH_MODES.includes(st.skills)) config.claude.skills = st.skills;
+      if (REACH_MODES.includes(st.connectors)) config.claude.connectors = st.connectors;
+      if (Array.isArray(st.connectorWords)) config.claude.connectorWords = cleanWords(st.connectorWords, []);
+      if (st.rulesEvery !== undefined) config.claude.rulesEvery = rulesEveryOf(st.rulesEvery);
       if (st.nightReset && typeof st.nightReset === 'object') config.claude.nightReset = { on: st.nightReset.on !== false, from: hhmm(st.nightReset.from, NIGHT_RESET.from), until: hhmm(st.nightReset.until, NIGHT_RESET.until) };
       config.claude.allowedTools = (Array.isArray(st.allowedTools) ? st.allowedTools : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 60);
       config.editorCommand = editor;
@@ -5469,6 +5664,7 @@ function historySearch({ query = '', file = '', ticket = null, taskId = '', limi
 // a change reaches, plus what the team edited lately and who has a file open right now. Read only, no tokens spent
 // on the server side; it spares the agent the Glob/Grep/Read rounds of finding its way around a project.
 const CODE_TOOLS = ['mcp__office__code_map', 'mcp__office__code_search', 'mcp__office__code_impact'];
+const SKILL_TOOL = 'mcp__office__skill';
 
 /* ---------------- before / after pictures of a web page an agent changes (mcp__office__page_shot, lib/shots.js) ---------------- */
 // The server takes them with headless Chrome: the model never sees them (no tokens), they go on the reply for the boss.
@@ -8074,6 +8270,22 @@ tick();
     return;
   }
   // an agent looks up the office's history (lib/permit-mcp.js, tool "history")
+  // an agent opens one of the computer's skills (lib/permit-mcp.js, tool skill): the list, a search, or one skill's SKILL.md
+  if (url.pathname === '/api/skill' && req.method === 'POST') {
+    if (!isLoopback(req) || !safeEq(req.headers['x-ao-permit'], PERMIT_KEY)) { res.writeHead(403); return res.end(); }
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (d) => { body += d; if (body.length > 1e4) req.destroy(); });
+    req.on('end', () => {
+      let j = {};
+      try { j = JSON.parse(body); } catch { /* empty ask */ }
+      let text;
+      try { text = skillLookup(j); } catch (e) { text = `เปิด skill ไม่สำเร็จ: ${e.message}`; }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ text }));
+    });
+    return;
+  }
   if (url.pathname === '/api/history' && req.method === 'POST') {
     if (!isLoopback(req) || !safeEq(req.headers['x-ao-permit'], PERMIT_KEY)) { res.writeHead(403); return res.end(); }
     let body = '';

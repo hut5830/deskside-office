@@ -555,6 +555,7 @@
       case 'decor': Office.setDecor(msg.decor); if (decorOn()) renderDecorBar(); break;
       case 'pool': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } pl.record = msg.record || {}; break; }
       case 'trace': onTrace(msg); break;
+      case 'reach-info': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
       case 'trace-data': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
       case 'news': onNews(msg); break;
       case 'plugins-changed': if ($('#shopDialog').open) loadShop(true); break;
@@ -3276,7 +3277,8 @@
     $('#peekIntro').textContent = msg.intro;
     $('#peekIntroSize').textContent = tok(msg.intro);
     $('#peekEach').textContent = msg.each;
-    $('#peekEachSize').textContent = tok(msg.each);
+    // the rules go in full every N messages (settings → สิ่งที่ส่งให้ AI ทุกรอบ); the messages between carry the short form
+    $('#peekEachSize').textContent = msg.brief && msg.every > 1 ? `${tok(msg.each)} ทุก ${msg.every} ข้อความ ระหว่างนั้น ${tok(msg.brief)}` : tok(msg.each);
     $('#peekDialog').showModal();
   }
   $('#peekClose').addEventListener('click', () => $('#peekDialog').close());
@@ -5041,7 +5043,7 @@ function ibxLinkHTML(s, sync) {
   }
   const setSecs = $$('.set-sec', sform);
   let setCurrent = sessionStorage.getItem('ao.setSec') || 'me';
-  const SET_IC = { me: 'user', office: 'building', model: 'chip', perm: 'shield', flow: 'workflow', auto: 'timer', cal: 'link', mail: 'mail', mobile: 'smartphone', lock: 'lock', display: 'monitor', sound: 'bell', voice: 'mic', help: 'keyboard' };
+  const SET_IC = { me: 'user', office: 'building', model: 'chip', reach: 'layers', perm: 'shield', flow: 'workflow', auto: 'timer', cal: 'link', mail: 'mail', mobile: 'smartphone', lock: 'lock', display: 'monitor', sound: 'bell', voice: 'mic', help: 'keyboard' };
   $('#setNav').insertAdjacentHTML('beforeend', setSecs.map((s) => (s.dataset.group ? `<div class="set-nav-g">${esc(s.dataset.group)}</div>` : '') + `<button type="button" data-sec="${s.dataset.sec}"><span class="sn-ico">${ic(SET_IC[s.dataset.sec] || 'dot')}</span><span>${esc(s.dataset.title)}</span></button>`).join(''));
   function showSet(id) {
     if (!setSecs.some((s) => s.dataset.sec === id)) id = 'me';
@@ -5108,6 +5110,59 @@ function ibxLinkHTML(s, sync) {
     $('#mailTest').addEventListener('click', () => { mailSave(); send({ t: 'mail-test' }); toast('กำลังส่งอีเมลทดสอบ…'); });
   }
 
+  // settings → สิ่งที่ส่งให้ AI ทุกรอบ: skills and connectors only when a run needs them, the chat rules in full every N messages
+  let reachData = null;
+  const REACH_RUN = 25;   // the example conversation the rules line counts with
+  function reachHow() {
+    const li = (t) => `<li>${t}</li>`;
+    const d = reachData || {}, n = (d.skills || []).length;
+    const sk = sform.skills.value;
+    $('#reachSkillsHow').innerHTML = (sk === 'auto' ? [
+      `พนักงานเห็นแค่ชื่อ skill${n ? ` ${n} ตัว` : ''} ในบทสนทนา ไม่มีคำอธิบายยาวๆ`,
+      'งานตรงกับ skill ไหน พนักงานเปิดคู่มือเองด้วยเครื่องมือ skill ของออฟฟิศ เสีย token เฉพาะคู่มือที่เปิด',
+      'พิมพ์ <code>/ชื่อ skill</code> ในข้อความ เช่น <code>/frontend-design</code> = โหลด skill ทั้งหมดให้ในรอบนั้น',
+      'เปิดกลางบทสนทนาแล้วแคชไม่หาย เขียนเพิ่มราว 10k token ครั้งเดียว',
+    ] : sk === 'all' ? [
+      'ทุกบทสนทนามีรายการ skill เต็ม ราว 14k token ถูกอ่านซ้ำทุกครั้งที่ AI คิด',
+      'เหมาะเมื่อพนักงานใช้ skill เกือบทุกงาน',
+    ] : [
+      'พนักงานไม่มี skill เลย พิมพ์ <code>/ชื่อ skill</code> ก็ไม่โหลด',
+    ]).map(li).join('');
+    $('#reachSkillsMore').hidden = sk === 'off' || !n;
+    const cn = sform.connectors.value;
+    sform.connectorWords.closest('label').hidden = cn !== 'auto';
+    const seen = (d.connectors || []).length ? `connector ในบัญชีนี้: ${esc(d.connectors.join(', '))}` : 'ยังไม่รู้ว่าบัญชีนี้เชื่อม connector อะไรไว้ (รู้หลังพนักงานเปิดใช้ครั้งแรก)';
+    $('#reachConn').innerHTML = (cn === 'auto' ? 'เปิดเฉพาะรอบที่มีคำในช่องด้านบน รอบอื่นไม่มี connector เปิดกลางบทสนทนาแล้วแคชไม่หาย · ' : cn === 'all' ? 'ทุกรอบมี connector ราว 4k token · ' : 'พนักงานใช้ Gmail, Drive ฯลฯ ไม่ได้เลย · ') + seen;
+    const every = Math.min(50, Math.max(1, Math.round(Number(sform.rulesEvery.value)) || 10));
+    const full = (d.rules && d.rules.full) || 1800, brief = (d.rules && d.rules.brief) || 70;
+    const fulls = Math.ceil(REACH_RUN / every), now = fulls * full + (REACH_RUN - fulls) * brief, before = REACH_RUN * full;
+    const k = (x) => x.toLocaleString('th-TH');
+    $('#reachRulesHow').innerHTML = [
+      `กฎเต็มยาว ${k(full)} ตัวอักษร ข้อความระหว่างกลางส่งบรรทัดสั้น ${k(brief)} ตัวอักษรแทน กฎเดิมยังอยู่ในบทสนทนาและใช้ทุกข้อความ`,
+      every === 1 ? 'ตอนนี้ = ส่งเต็มทุกข้อความแบบเดิม' : `แชท ${REACH_RUN} ข้อความ: กฎซ้ำในบทสนทนา ${k(now)} ตัวอักษร จาก ${k(before)} (ส่งเต็ม ${fulls} ครั้ง)`,
+      'ส่งเต็มเสมอเมื่อเริ่มบทสนทนาใหม่ (ล้างความจำ แคชหมด รีสตาร์ตแอป) เปิด/ปิด Caveman หรือเปลี่ยนคนในทีม',
+      'ยิ่งห่าง ยิ่งประหยัด แต่บทสนทนายาวมาก AI อาจลืมเขียน [[LOG]] ถ้าเห็นแบบนั้นให้ลดตัวเลขลง 1 = ทุกข้อความแบบเดิม',
+      'ไม่ใช้กับการโทร แชทที่ชวนเพื่อน และงาน (ticket) ซึ่งส่งกฎเต็มทุกครั้ง',
+    ].map(li).join('');
+  }
+  function reachFill(st) {
+    sform.skills.value = st.skills || 'auto';
+    sform.connectors.value = st.connectors || 'auto';
+    sform.connectorWords.value = (st.connectorWords || []).join(', ');
+    sform.rulesEvery.value = String(st.rulesEvery || 10);
+    reachHow();
+    requestDir({ t: 'reach-info' }).then((d) => {
+      if (!d) return;
+      reachData = d;
+      $('#reachSkills').innerHTML = d.skills.map((s) => `<span class="reach-chip" title="${esc(s.desc || '')}">${esc(s.name)}${s.used ? `<small>เปิด ${s.used} ครั้ง</small>` : ''}</span>`).join('');
+      $('#reachBuiltin').textContent = d.builtin.length ? `skill ในตัว Claude Code เรียกได้ด้วย /ชื่อ เท่านั้น: ${d.builtin.join(', ')}` : '';
+      reachHow();
+    });
+  }
+  sform.skills.addEventListener('change', reachHow);
+  sform.connectors.addEventListener('change', reachHow);
+  sform.rulesEvery.addEventListener('input', reachHow);
+
   function openSettings(focus) {
     const st = state.config.settings;
     const cal = state.calendar;
@@ -5147,6 +5202,7 @@ function ibxLinkHTML(s, sync) {
     sform.planFirst.checked = !!st.planFirst;
     sform.askFirst.checked = st.askFirst !== false;    sform.coldReset.checked = st.coldReset !== false;    sform.autoCompact.checked = st.autoCompact === true;    sform.caveman.checked = st.caveman !== false;    sform.peerReview.checked = st.peerReview !== false;
     sform.approveSplit.checked = st.approveSplit !== false;
+    reachFill(st);
     const nr = st.nightReset || { on: true, from: '18:00', until: '06:00' };
     sform.nightOn.checked = nr.on !== false; sform.nightFrom.value = nr.from; sform.nightUntil.value = nr.until;
     nightNote();
@@ -5229,6 +5285,7 @@ function ibxLinkHTML(s, sync) {
       lang: sform.lang.value, officeName: sform.officeName.value, charStyle: sform.charStyle.value, officeLook: sform.officeLook.value, officeSurround: sform.officeSurround.value, permissionMode: sform.permissionMode.value, allowedTools: sform.allowedTools.value.split('\n'),
       model: defaultModel.get(), modelFor: Object.fromEntries(Object.entries(MF).map(([k, name]) => [k, sform[name].value])), effort: sform.effort.value, cheapMeetings: sform.cheapMeetings.checked, askPermission: sform.askPermission.checked, chrome: sform.chrome.checked, planFirst: sform.planFirst.checked, askFirst: sform.askFirst.checked, coldReset: sform.coldReset.checked, autoCompact: sform.autoCompact.checked, caveman: sform.caveman.checked, peerReview: sform.peerReview.checked, approveSplit: sform.approveSplit.checked,
       editorCommand: sform.editorCommand.value, rooms, player: { name: sform.playerName.value, look: playerLook() },
+      skills: sform.skills.value, connectors: sform.connectors.value, connectorWords: sform.connectorWords.value.split(/[,\n]/).map((w) => w.trim()).filter(Boolean), rulesEvery: Number(sform.rulesEvery.value) || 10,
       nightReset: { on: sform.nightOn.checked, from: sform.nightFrom.value || '18:00', until: sform.nightUntil.value || '06:00' },
     } })) sdlg.close();
   });
@@ -12164,6 +12221,8 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
           row('auto', st.nightReset && st.nightReset.on === false ? 'ล้างบทสนทนาตามเวลา: ปิดอยู่ (ตั้งค่า → ทั่วไป)' : `ช่วง ${(st.nightReset || {}).from || '18:00'}–${(st.nightReset || {}).until || '06:00'} ล้างบทสนทนาที่ไม่ได้ใช้ ≥ 1 ชม. (ตั้งค่า → ทั่วไป)`),
           row('auto', `ยาวเกิน 160k token: สรุปให้เองหลังตอบ (ค่าเริ่มต้นปิด เพราะงานต่อเนื่องมักต้องอ่านไฟล์เดิมซ้ำ) ${sw(st.autoCompact === true, 'สวิตช์')}`, 'อ่านแคช 1 รอบ'),
           row('auto', `โหมด Caveman: ตอบเฉพาะสาระ ไม่เกิน 5 บรรทัด รายละเอียดถามต่อได้ (ยกเว้นโทร คุยด้วยเสียง และแผน) ${sw(st.caveman, 'สวิตช์')}`),
+          row('auto', (st.rulesEvery || 10) > 1 ? `กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) ส่งเต็มทุก ${st.rulesEvery || 10} ข้อความ ระหว่างนั้นส่งบรรทัดสั้น (ตั้งค่า → สิ่งที่ส่งให้ AI ทุกรอบ)` : 'กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) แนบเต็มทุกข้อความ (ตั้งค่า → สิ่งที่ส่งให้ AI ทุกรอบ)'),
+          row('auto', `skill ในเครื่อง: ${{ auto: 'เปิดเมื่อจะใช้: บทสนทนามีแค่ชื่อ พนักงานเปิดคู่มือเองเมื่องานตรง หรือพิมพ์ /ชื่อ skill', all: 'โหลดทั้งหมดทุกรอบ ราว 14k token', off: 'ปิด' }[st.skills || 'auto']} · connector claude.ai: ${{ auto: 'เปิดเมื่อข้อความเอ่ยถึง Gmail, Drive ฯลฯ', all: 'เปิดทุกรอบ ราว 4k token', off: 'ปิด' }[st.connectors || 'auto']}`),
           row('tip', 'สั่งเองได้ตลอด: ⋯ → "สรุปแล้วเริ่มใหม่"')] },
         { icon: ic('phone'), title: 'โทรสั่งงาน', model: `โมเดล ${M(mf.chat)} (เดียวกับแชท)`, color: '#5fd6b4', rows: [
           row('ai', 'ทุกประโยคที่พูด = 1 รอบแชท ตอบสั้น 1–2 ประโยค', 'เท่าแชท'),

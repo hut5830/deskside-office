@@ -43,7 +43,7 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `server.js` (~1500 บรรทัด) | HTTP + WebSocket, รัน claude CLI, tickets, meetings, delegation, projects, ปฏิทิน, การเข้าจากมือถือ |
-| `lib/permit-mcp.js` | MCP server (stdio, ไม่มี dependency) ที่ Claude Code เรียกผ่าน `--permission-prompt-tool mcp__office__ask` แล้ว POST ไป `/api/permit` รอหัวหน้าตอบ และเครื่องมือ `history` ให้ AI ค้นประวัติงานในออฟฟิศเอง (`/api/history`) กับ `code_map`/`code_search`/`code_impact` ให้ใช้แผนที่โค้ดเอง (`/api/code`) และ `worklog`/`worklog_edit` ให้จัด Log work (`/api/worklog`, แก้ต้องกดอนุญาต) ดู `docs/server.md` |
+| `lib/permit-mcp.js` | MCP server (stdio, ไม่มี dependency) ที่ Claude Code เรียกผ่าน `--permission-prompt-tool mcp__office__ask` แล้ว POST ไป `/api/permit` รอหัวหน้าตอบ และเครื่องมือ `history` ให้ AI ค้นประวัติงานในออฟฟิศเอง (`/api/history`) กับ `code_map`/`code_search`/`code_impact` ให้ใช้แผนที่โค้ดเอง (`/api/code`) และ `worklog`/`worklog_edit` ให้จัด Log work (`/api/worklog`, แก้ต้องกดอนุญาต) และ `skill` เปิดคู่มือ skill ในเครื่องเมื่อจะใช้ (`/api/skill`, รายชื่อจาก `lib/skills.js`) ดู `docs/server.md` |
 | `lib/changes.js` | สร้าง diff จาก Edit/MultiEdit/Write ของ agent (ใช้ `tool_use_result.structuredPatch` ถ้ามี) และย้อนการแก้แบบทั้งหมดหรือไม่แตะเลย |
 | `lib/servers.js`, `lib/srv-host.js` | รัน server ของแต่ละโปรเจกต์ (ปุ่ม server บนแถบบน) หลายตัวพร้อมกัน เช็กพอร์ตชน รอดการรีสตาร์ตตัวเอง ดู `docs/server.md` |
 | `lib/inbox.js` | สูตรอ่านรายการงานจากระบบอื่น (เว็บงานของบริษัท) และแปลงเป็นรายการในกล่องงานเข้า |

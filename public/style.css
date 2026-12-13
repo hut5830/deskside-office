@@ -2012,6 +2012,26 @@ dialog.settings[open] { display: flex; }
 @media (max-width: 600px) { .tts-azure { grid-template-columns: minmax(0, 1fr); } }
 .set-hint code { font-family: var(--mono); background: rgba(0,0,0,.3); padding: 0 5px; border-radius: 4px; color: #c8d2e6; }
 .set-card .set-hint + .room-list { margin-top: 12px; }
+/* settings → สิ่งที่ส่งให้ AI ทุกรอบ */
+.set-hint.reach-lead { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+dialog label.reach-pick { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+dialog label.reach-pick select { width: auto; min-width: 220px; }
+.reach-num { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.reach-num input { width: 72px; text-align: center; }
+dialog label.reach-words { margin: 4px 0 0; }
+dialog label.reach-words[hidden] { display: none; }
+.reach-how { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.reach-how li { position: relative; padding-left: 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.reach-how li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.reach-how code { font-family: var(--mono); font-size: 11.5px; background: rgba(0,0,0,.3); padding: 0 5px; border-radius: 4px; color: #c8d2e6; }
+.reach-more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.reach-more[hidden] { display: none; }
+.reach-more summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.reach-more summary:hover { color: var(--text); }
+.reach-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.reach-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.055); color: #c8d2e6; font-size: 12px; }
+.reach-chip small { color: var(--sun); font-size: 11px; }
+@media (max-width: 600px) { dialog label.reach-pick { flex-direction: column; align-items: stretch; } dialog label.reach-pick select { min-width: 0; width: 100%; } }
 .set-status { margin: 0 0 12px; font-size: 13px; color: #c8d2e6; padding: 8px 12px; border-radius: 10px; background: rgba(108,184,255,.08); border: 1px solid rgba(108,184,255,.2); }
 .lbl-sub { color: var(--faint); font-size: 11.5px; }
 .me-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 18px; align-items: center; }

@@ -666,6 +666,43 @@
         </div>
       </section>
 
+      <section class="set-sec" data-sec="reach" data-icon="📦" data-title="สิ่งที่ส่งให้ AI ทุกรอบ" data-desc="ของที่อยู่ในบทสนทนาของพนักงานและถูกอ่านซ้ำทุกครั้งที่ AI คิด (ราว 5 ครั้งต่อคำตอบ) เปิดเฉพาะรอบที่ต้องใช้">
+        <div class="set-card">
+          <div class="set-card-h">Skill ในเครื่อง</div>
+          <p class="set-hint reach-lead">คู่มือที่ติดตั้งให้ Claude Code (plugin จากร้าน, Figma, skill ที่ซิงก์จาก claude.ai) ถ้าโหลดมาทั้งหมด รายการคำอธิบายยาวราว 14k token อยู่ในทุกบทสนทนา</p>
+          <label class="reach-pick">การโหลด
+            <select name="skills">
+              <option value="auto">เปิดเมื่อจะใช้ (แนะนำ)</option>
+              <option value="all">โหลดทั้งหมดทุกรอบ (แบบเดิม)</option>
+              <option value="off">ปิด</option>
+            </select>
+          </label>
+          <ul class="reach-how" id="reachSkillsHow"></ul>
+          <details class="reach-more" id="reachSkillsMore"><summary>skill ที่พนักงานเปิดได้</summary><div class="reach-chips" id="reachSkills"></div><p class="set-hint" id="reachBuiltin"></p></details>
+        </div>
+        <div class="set-card">
+          <div class="set-card-h">Connector ของ claude.ai</div>
+          <p class="set-hint reach-lead">Gmail, Google Drive, ปฏิทิน Google, Docs, Sheets ที่เชื่อมไว้กับบัญชี Claude ถ้าเปิดไว้ทุกรอบ ชื่อเครื่องมือและคำอธิบายราว 4k token อยู่ในทุกบทสนทนา MCP ของโปรเจกต์และ Chrome ไม่เกี่ยวกับตัวเลือกนี้</p>
+          <label class="reach-pick">การเปิด
+            <select name="connectors">
+              <option value="auto">เปิดเมื่อข้อความเอ่ยถึง (แนะนำ)</option>
+              <option value="all">เปิดทุกรอบ (แบบเดิม)</option>
+              <option value="off">ปิด</option>
+            </select>
+          </label>
+          <label class="reach-words">คำที่ทำให้เปิด <small class="lbl-sub">คั่นด้วยจุลภาค ไม่สนตัวพิมพ์ ดูจากข้อความแชท ชื่องาน และรายละเอียดงาน</small><textarea name="connectorWords" rows="2" spellcheck="false"></textarea></label>
+          <p class="set-hint" id="reachConn"></p>
+        </div>
+        <div class="set-card">
+          <div class="set-card-h">กฎที่แนบไปกับข้อความแชท</div>
+          <p class="set-hint reach-lead" id="reachRulesLead">รูปแบบการตอบ (Caveman), [[LOG]] ลงชั่วโมงงาน, [[SEND]] ส่งงานให้เพื่อน และภาพหน้าเว็บก่อน/หลังแก้</p>
+          <label class="reach-pick">ส่งกฎเต็มทุก
+            <span class="reach-num"><input type="number" name="rulesEvery" min="1" max="50" step="1" inputmode="numeric"> ข้อความ</span>
+          </label>
+          <ul class="reach-how" id="reachRulesHow"></ul>
+        </div>
+      </section>
+
       <section class="set-sec" data-sec="perm" data-icon="🛡️" data-title="สิทธิ์" data-desc="พนักงานทำอะไรได้เอง และอะไรต้องถามคุณก่อน">
         <div class="set-card">
           <label>สิทธิ์ของพนักงาน
