@@ -2184,22 +2184,37 @@
   // the input paints commands in colour through a mirror behind the (transparent-text) textarea
   const chatHL = () => {
     const t = $('#chatText'), m = $('#chatHL');
-    m.innerHTML = hlCmd(esc(t.value).replace(/`([^`\n]+)`/g, '<span class="hl-code">`$1`</span>')).replace(/(^|\s)(@[^\s@<]+)/g, '$1<span class="hl-at">$2</span>') + '\n';
+    m.innerHTML = hlCmd(esc(t.value).replace(/`([^`\n]+)`/g, '<span class="hl-code">`$1`</span>')).replace(/(^|\s)(@[^\s@<]+)/g, '$1<span class="hl-at">$2</span>').replace(/(^|\s)(#\d+)(?=\s|$)/g, '$1<span class="hl-at">$2</span>') + '\n';
     m.scrollTop = t.scrollTop;
   };
   const autoGrow = () => { const t = $('#chatText'); $('#chatForm').classList.toggle('has-text', !!t.value.trim()); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; chatHL(); };
   $('#chatText').addEventListener('scroll', () => { $('#chatHL').scrollTop = $('#chatText').scrollTop; });
   $('#chatText').addEventListener('input', autoGrow);
-  /* ---- @ in the chat: pick a teammate; someone not in the chat yet gets invited ---- */
-  const men = { open: false, list: [], i: 0, at: 0 };
+  /* ---- @ in the chat: pick a teammate; someone not in the chat yet gets invited. # = pick a ticket by its title ---- */
+  const men = { open: false, list: [], i: 0, at: 0, kind: '@' };
   function mentionQuery() {
     const t = $('#chatText'), before = t.value.slice(0, t.selectionStart);
-    const m = /(^|\s)@([^\s@]*)$/.exec(before);
-    return m ? { q: m[2].toLowerCase(), at: before.length - m[2].length - 1 } : null;
+    const m = /(^|\s)([@#])([^\s@#]*)$/.exec(before);
+    return m ? { kind: m[2], q: m[3].toLowerCase(), at: before.length - m[3].length - 1 } : null;
   }
   function renderMention() {
     const host = state.agents.get(state.chatWith), mq = host && mentionQuery(), pop = $('#mentionPop');
     if (!mq) { men.open = false; pop.hidden = true; return; }
+    men.kind = mq.kind;
+    pop.classList.toggle('tk', mq.kind === '#');
+    if (mq.kind === '#') {
+      // open work first, this person's own first, newest first; digits match the number, words the title
+      const mine = (t) => t.assignee === host.id;
+      men.list = [...state.tickets.values()].filter((t) => !mq.q || (/^\d+$/.test(mq.q) ? String(t.no).startsWith(mq.q) : String(t.title || '').toLowerCase().includes(mq.q)))
+        .sort((a, b) => (a.status === 'done') - (b.status === 'done') || mine(b) - mine(a) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 8);
+      if (!men.list.length) { men.open = false; pop.hidden = true; return; }
+      men.open = true; men.at = mq.at; men.i = Math.min(men.i, men.list.length - 1);
+      pop.hidden = false;
+      pop.innerHTML = men.list.map((t, k) => `<button type="button" class="mp-row mp-tk${k === men.i ? ' on' : ''}" data-k="${k}"><em class="mp-no">#${t.no}</em><span><b>${esc(t.title)}</b><small>${stChip(t.status)} ${esc(t.assignee ? agentName(t.assignee) : 'ยังไม่มีคนรับ')}</small></span></button>`).join('');
+      const on = pop.querySelector('.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     const guests = new Set(host.guests || []);
     // the owner first when there are guests ("@owner" = only the owner answers), then the guests, then everyone else
     men.list = [...state.agents.values()].filter((g) => (g.id !== host.id || guests.size) && (!mq.q || g.name.toLowerCase().includes(mq.q) || g.id.toLowerCase().includes(mq.q) || (g.role || '').toLowerCase().includes(mq.q)))
@@ -2210,6 +2225,17 @@
     pop.innerHTML = men.list.map((g, k) => `<button type="button" class="mp-row${k === men.i ? ' on' : ''}" data-k="${k}" style="--ag:${esc(g.look.shirt)}"><img src="${avatarURL(g.look)}" alt=""><span><b>${esc(g.name)}</b><small>${esc(g.role || '')}</small></span>${g.id === host.id ? '<em class="in">คุยเฉพาะคนนี้</em>' : guests.has(g.id) ? '<em class="in">อยู่ในแชท</em>' : '<em>＋ ชวนเข้าแชท</em>'}</button>`).join('');
   }
   function pickMention(k) {
+    if (men.kind === '#') {
+      const tk = men.list[k];
+      if (!tk) return;
+      const t = $('#chatText'), end = t.selectionStart, ins = `#${tk.no} `;
+      t.value = t.value.slice(0, men.at) + ins + t.value.slice(end);
+      t.setSelectionRange(men.at + ins.length, men.at + ins.length);
+      men.open = false; $('#mentionPop').hidden = true;
+      autoGrow();
+      t.focus();
+      return;
+    }
     const g = men.list[k], host = state.agents.get(state.chatWith);
     if (!g || !host) return;
     const t = $('#chatText'), end = t.selectionStart;
