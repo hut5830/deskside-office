@@ -1205,6 +1205,7 @@
     $('#chatTestRow').hidden = !a.isQA;
     $('#chatTest').value = a.testMode ? '1' : '';
     $('#chatTTag').hidden = !(a.isQA && a.testMode);
+    $('#chatStop').hidden = a.status !== 'working';
     $('#chatReset').disabled = $('#chatCompact').disabled = !a.hasSession || a.status === 'working';
     const guests = (a.guests || []).map((g) => state.agents.get(g)).filter(Boolean);
     $('#chatText').placeholder = guests.length ? `คุยกับ ${a.name} · @${a.name} = คุยเฉพาะ ${a.name} · @${guests[0].name} = ถาม ${guests[0].name}` : `คุยหรือสั่งงาน ${a.name}`;
@@ -1434,7 +1435,6 @@
     if (open.length) add(`ขออัปเดต #${open[0].no}`, () => send({ t: 'ticket-ask', id: open[0].id }));
     else add('ตอนนี้ทำอะไรอยู่', () => send({ t: 'task', agentId: a.id, text: 'ตอนนี้ทำอะไรอยู่บ้าง สรุปสั้นๆ' }));
     add('มอบหัวข้องาน', () => openTicketDialog(null, a.id));
-    if (a.status === 'working') add('หยุดงาน', () => send({ t: 'stop', agentId: a.id }));
     // saved commands: fill the chat box, the boss reads it and sends
     for (const c of (state.config.commands || []).filter((x) => !(x.agents || []).length || x.agents.includes(a.id))) {
       add(`${c.label}`, () => fillChat(cmdText(c.text)));
@@ -2190,6 +2190,7 @@
   const autoGrow = () => { const t = $('#chatText'); $('#chatForm').classList.toggle('has-text', !!t.value.trim()); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; chatHL(); };
   $('#chatText').addEventListener('scroll', () => { $('#chatHL').scrollTop = $('#chatText').scrollTop; });
   $('#chatText').addEventListener('input', autoGrow);
+  $('#chatStop').addEventListener('click', () => { const a = state.agents.get(state.chatWith); if (a && send({ t: 'stop', agentId: a.id })) toast(`สั่ง ${a.name} หยุดแล้ว`, 'ok'); });
   /* ---- @ in the chat: pick a teammate; someone not in the chat yet gets invited. # = pick a ticket by its title ---- */
   const men = { open: false, list: [], i: 0, at: 0, kind: '@' };
   function mentionQuery() {

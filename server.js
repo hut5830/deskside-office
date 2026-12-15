@@ -1420,7 +1420,8 @@ function enqueue(agentId, text, from = 'user', depth = 0, opts = {}) {
   if (updateBlock()) return null;
   const agent = agentById(agentId);
   if (!agent || !text || !String(text).trim()) return null;
-  if (opts.mode === 'chat' && !opts.part && !opts.call && !opts.auto && testOn(agent)) {
+  // only what the boss typed: a teammate's hand-off ([[SEND]]) is one piece of work even when written as a list (14 ธ.ค. 2026: one hand-off became 6 runs)
+  if (opts.mode === 'chat' && from === 'user' && !opts.part && !opts.call && !opts.auto && testOn(agent)) {
     const sp = splitTests(text);
     if (sp) return enqueueParts(agent, text, from, depth, opts, sp);
   }

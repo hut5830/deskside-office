@@ -540,6 +540,15 @@ li:hover > .copy-btn, li:hover .card-head .copy-btn, .code-box:hover .copy-btn, 
 .send { width: 42px; height: 42px; flex: 0 0 auto; border-radius: 14px; border: 0; background: var(--sun); color: var(--sun-ink); cursor: pointer; display: grid; place-items: center; }
 .send svg { width: 20px; height: 20px; }
 .send:hover { background: #ffd56e; }
+/* stop: only while the agent works, next to send (14 ธ.ค. 2026 ผู้ใช้: อยากให้เด่น อยู่ข้างไมค์กับส่ง) */
+.stop { width: 42px; height: 42px; flex: 0 0 auto; border-radius: 14px; border: 0; background: var(--alarm); color: #fff; cursor: pointer; display: grid; place-items: center; box-shadow: 0 0 0 4px rgba(255, 71, 87, .16); transition: transform .12s, background .12s; animation: stopin .18s ease-out; }
+.stop[hidden] { display: none; }
+.stop svg { width: 20px; height: 20px; }
+.stop:hover { background: #ff6170; }
+.stop:active { transform: scale(.94); }
+@keyframes stopin { from { transform: scale(.7); opacity: 0; } }
+.chat.mode-phone .stop { width: 38px; height: 38px; border-radius: 50%; }
+.chat.mode-phone .stop svg { width: 18px; height: 18px; }
 .dock-btn { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 11px; border: 0; background: rgba(255,255,255,.06); color: #c8d2e6; cursor: pointer; display: grid; place-items: center; font-size: 14px; }
 .dock-btn svg { width: 18px; height: 18px; }
 .dock-btn:hover { background: rgba(255,255,255,.12); color: var(--text); }
