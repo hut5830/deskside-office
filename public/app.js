@@ -1663,7 +1663,7 @@
         <span class="nx-clock"><span class="nx-pt" data-t0="${p.t0 || ''}">${p.t0 ? secs(Date.now() - p.t0) : ''}</span><span class="nx-tt" data-t0="${started}">${mmss(Date.now() - started)}</span></span>
       </div>
       ${tl ? `<ol class="nx-tl">${tl}</ol>` : ''}
-      <div class="nx-stream"${text ? '' : ' hidden'}><p><span class="nx-words">${esc((typer.has(it.key) && typer.get(it.key).target === text ? typer.get(it.key).shown : text).slice(-320))}</span><span class="nx-caret"></span></p></div>
+      <div class="nx-stream"${text ? '' : ' hidden'}><p><span class="nx-words">${esc((typer.has(it.key) && typer.get(it.key).target === text ? typer.get(it.key).shown : text))}</span><span class="nx-caret"></span></p></div>
       ${stepsHTML(it.steps, it.key, 'ทุกขั้นตอน')}
     </div>`;
   }
@@ -1692,13 +1692,15 @@
     pt.textContent = p.t0 ? secs(Date.now() - p.t0) : '';
     const st = card.querySelector('.nx-stream'), text = nxText(p.text);
     st.hidden = !text;
-    if (text) st.querySelector('.nx-words').textContent = typerSet(m.taskId, text).shown.slice(-320);
+    if (text) { st.querySelector('.nx-words').textContent = typerSet(m.taskId, text).shown; nxFit(st); }
     if (chatStick.on) $('#thread').scrollTop = $('#thread').scrollHeight;
   }
   /* ---- smooth typing ----
      The words come in a pulse every 220 ms; shown as they come they jump in chunks. The live card types them out a few
      letters a frame instead (faster when it falls behind). The reply then shows whole at once, in the card's place. */
   const calmMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  // the top fades only once the words run past it (a short answer's first line stays bright)
+  function nxFit(st) { if (st) st.classList.toggle('ovf', st.scrollHeight > st.clientHeight + 2); }
   const typer = new Map();   // taskId → { shown, target } of the live card's words
   let typerRaf = 0;
   function typerSet(taskId, target) {
@@ -1730,7 +1732,7 @@
       f.shown = f.target.slice(0, f.shown.length + Math.max(1, Math.ceil(left / 12)));
       if (f.shown.length < f.target.length) more = true;
       const el = document.querySelector(`#thread .nx[data-nx="${CSS.escape(id)}"] .nx-words`);
-      if (el) el.textContent = f.shown.slice(-320);
+      if (el) { el.textContent = f.shown; nxFit(el.closest('.nx-stream')); }
     }
     if (more) typerRaf = requestAnimationFrame(typerTick);
   }
@@ -1893,6 +1895,7 @@
       $$('.shot[data-src]', ol).forEach((b) => b.addEventListener('click', () => showImage(b.dataset.src)));
       $$('.shot-cmp', ol).forEach((b) => b.addEventListener('click', () => openShotCmp(b.dataset.before, b.dataset.after, b.dataset.url)));
     }
+    $$('.nx-stream', ol).forEach(nxFit);
     if (forceBottom) chatStick.on = true;
     if (forceBottom || nearBottom) chatBottom();
   }

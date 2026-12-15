@@ -5559,6 +5559,7 @@ dialog.ibx .hm-row select, dialog.ibx .ibx-src select#ibxAuthKeep { height: auto
 /* while it types, the words grow right in the bubble */
 .nx .nx-stream { margin: 8px 0 0; padding: 0; background: none; border: 0; max-height: 9.5em; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); }
 .nx .nx-stream p { font-size: 14.5px; line-height: 1.6; color: #eef2fa; }
+.nx .nx-stream:not(.ovf) { -webkit-mask-image: none; mask-image: none; }
 .nx .nx-caret { width: 2px; background: var(--c); box-shadow: none; border-radius: 1px; animation: nxBlink 1s steps(2) infinite; }
 .nx.ph-write .nx-tl { display: none; }
 .nx > .steps { margin-top: 8px; }

@@ -2214,7 +2214,7 @@ function livePulse(agent, task, ev, stepLog) {
   }
   if (ev.type === 'content_block_delta') {
     const d = ev.delta || {};
-    if (d.type === 'text_delta' && p.ph === 'write') p.text = (p.text + (d.text || '')).slice(-700);
+    if (d.type === 'text_delta' && p.ph === 'write') p.text = (p.text + (d.text || '')).slice(-6000);   // whole block: the card shows its end without re-cutting the start (14 ธ.ค. 2026)
     p.n++;
     return soon();
   }
