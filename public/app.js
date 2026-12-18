@@ -59,8 +59,7 @@
     sel.dataset.was = k;
   }
   const slotValue = (look, k) => (k === 'acc' && look.acc === 'glasses' ? 'none' : k === 'eyewear' && !look.eyewear && look.acc === 'glasses' ? 'glasses' : look[k] || (k === 'outfit' ? '' : k === 'hairStyle' ? 'short' : 'none'));
-  const MODELS = { '': 'ตามค่าเริ่มต้น', fable: 'Fable (เก่งที่สุด)', opus: 'Opus (งานยาก)', sonnet: 'Sonnet (สมดุล)', haiku: 'Haiku (เร็ว ประหยัด)', __custom: 'กำหนดเอง…' };
-  const EFFORTS = { '': 'ตามค่าเริ่มต้น', low: 'ต่ำ (เร็ว ประหยัด)', medium: 'กลาง', high: 'สูง (คิดลึก)', max: 'สูงสุด' };
+
   /* ---- one line-icon set for the whole UI (2 ธ.ค. 2026, unslop: emoji as icons read as "AI made this") ----
      lucide-style, 24 grid, stroke 1.5, colour = the text around it. ic('check') → inline <svg class="ic">.
      Emoji stay only where they are content: what people say in the office, games, the festive decor. */
@@ -327,12 +326,15 @@
         if (msg.calendar) state.calendar = msg.calendar;
         state.usage = msg.usage || [];
         state.limits = msg.limits || null;
+        state.quotas = msg.quotas || {};
         state.quotaRate = msg.quotaRate || 0;
         state.ci = msg.ci || null;
         state.servers = new Map((msg.servers || []).map((s) => [s.id, s]));
         setTimeout(() => { renderSrvBadge(); if ($('#srvDialog').open) renderServers(); });
         state.permits = new Map((msg.permits || []).map((p) => [p.id, p]));
         state.client = msg.client || { local: true };
+        state.accounts = msg.config.accounts || null;
+        setTimeout(askOfficeAI);
         state.update = msg.update || null;
         renderUpd();
         state.mail = msg.mail || null;
@@ -532,6 +534,7 @@
         state.permits.set(msg.permit.id, msg.permit); renderPermits(); syncOffice(); renderPhoneBadge(); renderRosterItem(state.agents.get(msg.permit.agentId)); break;
       case 'permit-done': { const p = state.permits.get(msg.id); state.permits.delete(msg.id); renderPermits(); syncOffice(); if (p) renderRosterItem(state.agents.get(p.agentId)); break; }
       case 'limits': state.limits = msg.limits; renderCost(); break;
+      case 'quotas': state.quotas = msg.quotas || {}; renderCost(); break;
       case 'media': setMedia(msg.m); break;
       case 'update': state.update = msg.u; renderUpd(); break;
       case 'srv': onServer(msg.server); break;
@@ -555,7 +558,8 @@
       case 'decor': Office.setDecor(msg.decor); if (decorOn()) renderDecorBar(); break;
       case 'pool': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } pl.record = msg.record || {}; break; }
       case 'trace': onTrace(msg); break;
-      case 'reach-info': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
+      case 'ai-accounts': { state.accounts = msg.accounts; accountsChanged(); break; }
+      case 'model-list': case 'reach-info': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
       case 'trace-data': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
       case 'news': onNews(msg); break;
       case 'plugins-changed': if ($('#shopDialog').open) loadShop(true); break;
@@ -601,7 +605,7 @@
   function setEnv(env) {
     const chip = $('#envChip');
     if (!env) { chip.textContent = 'ขาดการเชื่อมต่อ'; chip.className = 'env off'; chip.title = ''; return; }
-    if (env.mock) { chip.textContent = 'โหมดจำลอง'; chip.className = 'env mock'; chip.title = env.reason || ''; }
+    if (env.mock) { chip.textContent = env.claudeOnly ? 'จำลองเฉพาะ Claude' : 'โหมดจำลอง'; chip.className = 'env mock'; chip.title = env.reason || ''; }
     else { chip.textContent = `Claude Code ${(env.version || '').split(' ')[0]}`; chip.className = 'env live'; chip.title = env.noEffort ? 'เวอร์ชันนี้ไม่รองรับ --effort' : ''; }
   }
 
@@ -734,7 +738,7 @@
       + (village ? '' : btn('decor', ic('sofa'), decorOn() ? 'เลิกจัดห้อง' : 'จัดห้อง (วาง ย้าย ของแต่ง)', '#9a6b3f'))
       + btn('robot', Office.robot ? ic('user') : ic('bot'), Office.robot ? 'กลับร่างเป็นคน' : 'แปลงร่างเป็นหุ่นยนต์', '#8a94a6')
       + btn('photo', ic('camera'), 'โหมดถ่ายรูป', '#5a7fa8')
-      + btn('home', village ? ic('building') : ic('home'), village ? 'กลับออฟฟิศ' : 'กลับบ้าน', '#4a8f4a');
+      + (village || Office.villageOn ? btn('home', village ? ic('building') : ic('home'), village ? 'กลับออฟฟิศ' : 'กลับบ้าน', '#4a8f4a') : '');
     // the rooms list (pops up above the dock)
     const depts = zones.filter((z) => !z.id.startsWith('__')), rooms = zones.filter((z) => z.id.startsWith('__'));
     const room = (z) => `<button type="button" data-z="${esc(z.id)}" aria-pressed="${(state.zone || '') === z.id}" style="--zc:${esc(z.color)}"><span class="dr-ico">${zoneIcon(z)}</span><span>${esc(z.name)}</span>${busyRooms.has(z.id) ? '<i class="dr-on" title="มีคนทำงาน"></i>' : ''}${z.kind === 'meeting' && live ? '<i class="dr-live" title="กำลังประชุม"></i>' : ''}</button>`;
@@ -995,7 +999,7 @@
       const li = document.createElement('li');
       li.innerHTML = `<button class="member" type="button" data-id="${esc(a.id)}">
         <span class="face"><img alt=""><i></i></span>
-        <span class="m-main"><span class="m-top"><span class="m-name"></span><span class="m-role"></span><span class="m-time"></span></span><span class="m-act"><em></em><span></span></span></span>
+        <span class="m-main"><span class="m-top"><span class="m-name"></span><span class="m-ai"></span><span class="m-role"></span><span class="m-time"></span></span><span class="m-act"><em></em><span></span></span></span>
         <span class="m-side"></span><span class="m-bar"><i></i></span></button>`;
       li.firstElementChild.addEventListener('click', () => openChat(a.id, 'phone'));
       if (voiceOk) li.insertAdjacentHTML('beforeend', `<button type="button" class="m-call" data-call="${esc(a.id)}" title="โทรหา ${esc(a.name)}" aria-label="โทรหา ${esc(a.name)}">${CALL_ICON}</button>`);
@@ -1047,6 +1051,8 @@
     const src = avatarURL(a.look);
     if (img.getAttribute('src') !== src) img.src = src;
     li.querySelector('.m-name').textContent = a.name;
+    const mai = li.querySelector('.m-ai');
+    if (mai.dataset.p !== (a.provider || 'claude')) { mai.dataset.p = a.provider || 'claude'; mai.innerHTML = aiLogo(mai.dataset.p, 'xs'); mai.title = aiName(mai.dataset.p); }
     li.querySelector('.m-role').innerHTML = esc(a.role || '') + (a.ws ? ` <span class="m-ws" style="--ph:${a.ws.hue}">${esc(a.ws.name)}</span>` : '');
     const ico = asking ? ic('hand') : s === 'working' ? ACT_ICON[a.activity] || ic('sliders') : s === 'meeting' ? ic('calendar') : s === 'error' ? ic('alert') : '';
     li.querySelector('.m-act em').innerHTML = ico;
@@ -1146,8 +1152,17 @@
     if (b) { e.preventDefault(); b.click(); }
   });
   $('#chatExpand').addEventListener('click', () => { $('#chat').classList.toggle('expanded'); renderThread(true); });
-  $('#chatMoreBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#chatMore').hidden = !$('#chatMore').hidden; });
-  document.addEventListener('click', (e) => { const m = $('#chatMore'); if (!m.hidden && !e.target.closest('#chatMore')) m.hidden = true; });
+  const chatPicker = setupModelSelect($('#chatModel'), $('#chatEffort'));
+  $('#chatMoreBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('#chatMore').hidden = !$('#chatMore').hidden;
+    if (!$('#chatMore').hidden) renderChatHead();
+    else chatPicker.clear();
+  });
+  document.addEventListener('click', (e) => {
+    const m = $('#chatMore');
+    if (!m.hidden && !e.target.closest('#chatMore')) { m.hidden = true; chatPicker.clear(); }
+  });
 
   function renderGuestPop() {
     const a = state.agents.get(state.chatWith);
@@ -1200,13 +1215,16 @@
     const st = $('#chatStatus');
     st.textContent = statusText(a);
     st.dataset.s = statusKey(a);
-    fillModel($('#chatModel'), a.model || '');
-    $('#chatEffort').innerHTML = opts(EFFORTS, a.effort || '');
-    $('#chatTestRow').hidden = !a.isQA;
+    const alternate = a.provider && a.provider !== 'claude';
+    const profile = state.config.providers[a.provider];
+    $('#chatProvider').textContent = alternate ? profile.label : 'โมเดล';
+    if (!$('#chatMore').hidden) chatPicker.set(a.provider, a.model || '', a.effort || '', true);
+    $('#chatTestRow').hidden = !!alternate || !a.isQA;
     $('#chatTest').value = a.testMode ? '1' : '';
     $('#chatTTag').hidden = !(a.isQA && a.testMode);
     $('#chatStop').hidden = a.status !== 'working';
-    $('#chatReset').disabled = $('#chatCompact').disabled = !a.hasSession || a.status === 'working';
+    $('#chatReset').disabled = !a.hasSession || a.status === 'working';
+    $('#chatCompact').disabled = !!alternate || $('#chatReset').disabled;
     const guests = (a.guests || []).map((g) => state.agents.get(g)).filter(Boolean);
     $('#chatText').placeholder = guests.length ? `คุยกับ ${a.name} · @${a.name} = คุยเฉพาะ ${a.name} · @${guests[0].name} = ถาม ${guests[0].name}` : `คุยหรือสั่งงาน ${a.name}`;
     $('#chatGuests').innerHTML = guests.map((g) => `<img src="${avatarURL(g.look)}" alt="${esc(g.name)}" title="${esc(g.name)} ร่วมแชทอยู่" style="border-color:${esc(g.look.shirt)}">`).join('') + `<button type="button" class="cg-add" id="chatGuestBtn" title="ชวนเพื่อนร่วมทีมเข้าแชท" aria-label="ชวนเพื่อนร่วมทีมเข้าแชท"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`;
@@ -1218,7 +1236,7 @@
     const tag = $('#chatMTag');
     tag.hidden = !nm;
     if (nm) {
-      tag.textContent = modelLabel(nm.use) + (nm.kept ? ' (ใช้ต่อ)' : '');
+      tag.innerHTML = aiLogo(a.provider || 'claude', 'xs') + esc(alternate ? [aiName(a.provider), a.model].filter(Boolean).join(' · ') : modelLabel(nm.use) + (nm.kept ? ' (ใช้ต่อ)' : ''));
       tag.classList.toggle('kept', nm.kept);
       tag.title = nm.kept ? `แชทตั้งไว้ให้ใช้ ${modelLabel(nm.want)} แต่${keptWhy(a)} จึงใช้ ${modelLabel(nm.use)} ต่อเพื่อไม่ให้แคชหาย` : 'โมเดลที่ข้อความถัดไปจะใช้';
     }
@@ -1402,11 +1420,7 @@
     else if (t.hasAttribute('data-dk-term')) $('#chatTerm').click();
     else if (t.hasAttribute('data-dk-stop') && a) send({ t: 'stop', agentId: a.id });
   }
-  function fillModel(sel, value) {
-    const known = Object.prototype.hasOwnProperty.call(MODELS, value);
-    sel.innerHTML = opts(MODELS, known ? value : '__custom') + (known ? '' : `<option value="${esc(value)}" selected>${esc(value)}</option>`);
-    if (!known) sel.value = value;
-  }
+
   function renderChatTickets() {
     const a = state.agents.get(state.chatWith);
     if (!a) return;
@@ -2275,12 +2289,13 @@
   $('#chatClose').addEventListener('click', closeChat);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.chatWith && !document.querySelector('dialog[open]')) closeChat(); });
   $('#chatModel').addEventListener('change', async (e) => {
+    const agentId = state.chatWith;
     let v = e.target.value;
     if (v === '__custom') {
-      v = (await ask({ title: 'ใช้โมเดลไหน', input: true, placeholder: 'เช่น claude-sonnet-5-5', ok: 'ใช้โมเดลนี้' })) || '';
+      v = (await ask({ title: 'ใช้โมเดลไหน', input: true, placeholder: 'ชื่อโมเดลตาม CLI', ok: 'ใช้โมเดลนี้' })) || '';
       if (!v.trim()) { renderChatHead(); return; }
     }
-    send({ t: 'agent-brain', agentId: state.chatWith, model: v.trim() });
+    if (agentId === state.chatWith) send({ t: 'agent-brain', agentId, model: v.trim(), effort: '' });
   });
   $('#chatEffort').addEventListener('change', (e) => send({ t: 'agent-brain', agentId: state.chatWith, effort: e.target.value }));
   // QA "โหมด แยกทีละงาน" (testMode): a fresh conversation per test, Sonnet, effort medium, API before Chrome (server.js TEST_RULE)
@@ -2919,15 +2934,225 @@
 
   /* ================= model pickers in forms ================= */
 
-  function setupModelSelect(form) {
-    const sel = form.model, row = form.querySelector('.custom-model'), input = form.modelCustom;
-    sel.innerHTML = opts(MODELS);
-    form.effort.innerHTML = opts(EFFORTS);
-    sel.addEventListener('change', () => { row.hidden = sel.value !== '__custom'; if (!row.hidden) input.focus(); });
+  function setupModelSelect(sel, effort, input, onUpdate) {
+    const label = sel.closest('label');
+    const bar = document.createElement('div');
+    bar.className = 'model-list-bar';
+    bar.innerHTML = '<span role="status"></span><button class="btn small" type="button">↻ รีเฟรช</button>';
+    label.parentElement.after(bar);
+    const [status, refresh] = bar.children;
+    let provider, rows = [], seq = 0, error = '', last = '';
+    const get = () => sel.value === '__custom' && input ? input.value.trim() : sel.value;
+
+    function levels(value) {
+      const row = rows.find(m => get() ? m.id === get() : m.default || !m.id);
+      const options = row?.efforts;
+      const saved = !!value && !options;
+      effort.replaceChildren(new Option('ค่าเริ่มต้น', ''));
+      for (const level of options || []) effort.add(new Option(level, level));
+      if (saved) effort.add(new Option(value + ' (ค่าเดิม)', value));
+      effort.value = saved || options?.includes(value) ? value : '';
+      effort.parentElement.hidden = !saved && !options?.length;
+      const count = rows.filter(m => m.id).length;
+      status.textContent = error || (refresh.disabled ? 'กำลังโหลดโมเดล…' :
+        count + ' โมเดล' + (get() && !row ? ' · ไม่พบชื่อนี้ในรายการ' :
+          !options && row ? ' · ไม่มีข้อมูล Effort' : row && !options?.length ? ' · ใช้ Effort อัตโนมัติ' : ''));
+    }
+    function draw(value, level, custom = false) {
+      const required = state.config.providers[provider].required;
+      const initial = new Option(required ? 'เลือกโมเดล…' : 'ใช้ค่าเริ่มต้น', '');
+      initial.disabled = !!required;
+      sel.replaceChildren(initial);
+      for (const m of rows) if (m.id) sel.add(new Option(m.label === m.id ? m.id : m.label + ' · ' + m.id, m.id));
+      if (value && !custom && !rows.some(m => m.id === value)) sel.add(new Option(value + ' (ค่าเดิม)', value));
+      sel.add(new Option('พิมพ์ชื่อโมเดลเอง…', '__custom'));
+      sel.value = custom ? '__custom' : value;
+      if (input) {
+        input.closest('label').hidden = input.disabled = !custom;
+        input.required = custom;
+      }
+      levels(level);
+      onUpdate?.(rows);
+    }
+    async function load(force) {
+      const token = ++seq;
+      error = '';
+      refresh.disabled = true;
+      sel.disabled = !rows.length;
+      if (sel.disabled && !get()) sel.options[0].textContent = 'กำลังโหลดโมเดล…';
+      levels(effort.value);
+      const response = await requestDir({ t: 'model-list', provider, refresh: force });
+      if (seq !== token) return;
+      refresh.disabled = sel.disabled = false;
+      const value = get(), level = effort.value;
+      if (response?.models) rows = response.models;
+      if (!response?.models || response.error) {
+        error = (response?.error || 'ดึงรายการไม่สำเร็จ') + (rows.length ? ' · แสดงรายการเดิม' : '');
+      }
+      draw(value, level, sel.value === '__custom' && !!input);
+    }
+    refresh.onclick = () => load(true);
+    sel.addEventListener('change', () => {
+      if (input) {
+        const custom = sel.value === '__custom';
+        input.closest('label').hidden = input.disabled = !custom;
+        input.required = custom;
+        if (custom) input.focus();
+      }
+      levels('');
+    });
+    input?.addEventListener('input', () => levels(''));
     return {
-      set(v) { const known = Object.prototype.hasOwnProperty.call(MODELS, v || ''); sel.value = known ? v || '' : '__custom'; input.value = known ? '' : v; row.hidden = known; },
-      get() { return sel.value === '__custom' ? input.value.trim() : sel.value; },
+      get,
+      clear() { ++seq; last = ''; sel.required = false; bar.hidden = label.parentElement.hidden = true; if (input) input.disabled = input.closest('label').hidden = true; },
+      // hide only the model and effort fields (the row also holds other fields), e.g. when the office AI decides the model
+      park() { ++seq; last = ''; sel.required = false; bar.hidden = label.hidden = effort.parentElement.hidden = true; if (input) input.disabled = input.closest('label').hidden = true; },
+      set(p, value = '', level = '', skipSame = false) {
+        const key = JSON.stringify([p, value, level]);
+        if (skipSame && key === last && sel.value !== '__custom') return;
+        last = key;
+        if (provider !== p) rows = [];
+        provider = p;
+        bar.hidden = label.parentElement.hidden = label.hidden = false;
+        if (input) input.value = '';
+        sel.required = !!state.config.providers[p].required;
+        draw(value, level);
+        load(false);
+      },
     };
+  }
+
+  /* the office AI (config.ai): asked once on the first start, changed in settings; agents follow it unless set on their own */
+  const AI_NAMES = { claude: ['Claude', 'Claude Code ใช้บัญชี Claude'], codex: ['ChatGPT', 'Codex CLI ใช้บัญชี ChatGPT'], gemini: ['Gemini', 'Gemini CLI วางแผนอย่างเดียว'], ollama: ['Ollama', 'โมเดลในเครื่อง ผ่าน Codex CLI'] };
+  const officeProv = () => state.config.ai?.provider || 'claude';
+  const aiName = (k) => AI_NAMES[k]?.[0] || state.config.providers[k]?.label || k;
+  const aiSub = (k) => { const v = state.config.providers[k]; return AI_NAMES[k]?.[1] || (v?.http ? `${v.host} ตอบข้อความอย่างเดียว` : ''); };
+  const aiChoices = () => Object.keys(state.config.providers).filter((k) => !state.config.providers[k].missing);
+  // logos: original flat marks on a coloured tile, one per kind of AI (Ollama Direct shares Ollama's, any HTTP API shares one)
+  const ray = (d, r) => { const a = d * Math.PI / 180; return `<line x1="${(12 + 2.1 * Math.cos(a)).toFixed(2)}" y1="${(12 + 2.1 * Math.sin(a)).toFixed(2)}" x2="${(12 + r * Math.cos(a)).toFixed(2)}" y2="${(12 + r * Math.sin(a)).toFixed(2)}"/>`; };
+  const AI_GLYPH = {
+    claude: '<g stroke="#fff" stroke-width="2.3" stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map((d, i) => ray(d - 90, i % 2 ? 5.4 : 7.6)).join('') + '</g>',
+    codex: '<path d="M5 7.6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5.8a3 3 0 0 1-3 3h-5.1L7.2 19.4v-3.1A3 3 0 0 1 5 13.4z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.9 8.5l2.1 2-2.1 2M12.7 12.5h2.6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    gemini: '<path d="M11 3.2c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z" fill="#fff"/><path d="M18.4 2.8c.2 1.3.9 2 2.2 2.2-1.3.2-2 .9-2.2 2.2-.2-1.3-.9-2-2.2-2.2 1.3-.2 2-.9 2.2-2.2z" fill="#fff" opacity=".75"/>',
+    ollama: '<g fill="none" stroke="#2b2622" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 10.2V5.4a1.25 1.25 0 0 1 2.5 0v3.9M12.9 9.3V5.4a1.25 1.25 0 0 1 2.5 0v4.8"/><path d="M7.4 20.2v-5.6a4.6 4.6 0 0 1 9.2 0v5.6"/><path d="M11.1 16.9h1.8"/></g><circle cx="10.1" cy="14.2" r=".95" fill="#2b2622"/><circle cx="13.9" cy="14.2" r=".95" fill="#2b2622"/>',
+    api: '<path d="M9.2 5.3c-1.6 0-2.3.8-2.3 2.3v2c0 1.1-.6 1.8-1.9 2.4 1.3.6 1.9 1.3 1.9 2.4v2c0 1.5.7 2.3 2.3 2.3M14.8 5.3c1.6 0 2.3.8 2.3 2.3v2c0 1.1.6 1.8 1.9 2.4-1.3.6-1.9 1.3-1.9 2.4v2c0 1.5-.7 2.3-2.3 2.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="1.5" fill="#ffe08a"/>',
+  };
+  const aiKind = (k) => (AI_GLYPH[k] ? k : k === 'local' ? 'ollama' : 'api');
+  const aiLogo = (k, cls = '') => `<span class="ai-logo ai-${aiKind(k)}${cls ? ' ' + cls : ''}" aria-hidden="true"><svg viewBox="0 0 24 24">${AI_GLYPH[aiKind(k)]}</svg></span>`;
+  // the signed-in account the office uses for a provider (null = nothing to sign in to)
+  const accOf = (k) => { const p = state.accounts && state.accounts[k]; return p ? p.accounts.find((a) => a.id === p.active) || null : null; };
+  /* picking the office AI (first start and settings), as Cline and Zed do it: the cards are only the AI makers; picking
+     one opens a panel that asks how to connect (Ollama, APIs), then for a sign-in when the CLI has none, and only then
+     offers the models (the model list is read from the signed-in account) */
+  const VENDORS = [
+    { id: 'claude', name: 'Claude', by: 'Anthropic', provs: ['claude'] },
+    { id: 'codex', name: 'ChatGPT', by: 'OpenAI', provs: ['codex'] },
+    { id: 'gemini', name: 'Gemini', by: 'Google', provs: ['gemini'] },
+    { id: 'ollama', name: 'Ollama', by: 'รันในเครื่อง', provs: ['ollama', 'local'] },
+    { id: 'api', name: 'API อื่น', by: 'ปลายทางที่ตั้งไว้', provs: null },   // every HTTP API but Ollama's own
+  ];
+  const vendorProvs = (v) => (v.provs || Object.keys(state.config.providers).filter((k) => state.config.providers[k].http && k !== 'local'))
+    .filter((k) => state.config.providers[k] && !state.config.providers[k].missing);
+  const aiVendors = () => VENDORS.filter((v) => vendorProvs(v).length);
+  const vendorOf = (p) => VENDORS.find((v) => vendorProvs(v).includes(p)) || null;
+  const VIA = { ollama: ['ผ่าน Codex CLI', 'อ่านและแก้ไฟล์ในโปรเจกต์ได้'], local: ['ต่อ Ollama ตรง', 'ตอบข้อความอย่างเดียว'] };
+  const CLI_NAME = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
+  const CLI_HELP = { claude: 'ติดตั้ง Claude Code แล้วเปิดออฟฟิศใหม่', codex: 'ติดตั้งแอป Codex หรือ Codex CLI แล้วกดตรวจอีกครั้ง', gemini: 'ติดตั้ง Gemini CLI (npm i -g @google/gemini-cli) แล้วกดตรวจอีกครั้ง' };
+  const READY = { in: 'พร้อมใช้', out: 'ยังไม่ Sign in', wait: 'รอ Sign in…', missing: 'ยังไม่ติดตั้ง', free: 'ไม่ต้อง Sign in', check: 'กำลังตรวจ…', unknown: 'อ่านสถานะไม่ได้' };
+  // in = signed in, out = not yet, wait = a sign-in window is open, missing = CLI not installed, free = nothing to sign in to,
+  // check = not read yet, unknown = the status could not be read (not locked: the server lets it run, as signinLock does)
+  const gateOf = (p) => {
+    const acc = accOf(p);
+    if (!acc) return 'free';
+    if (acc.missing) return 'missing';
+    if (state.accounts[p].pending) return 'wait';
+    if (acc.loggedIn) return 'in';
+    return !acc.checkedAt ? 'check' : acc.error ? 'unknown' : 'out';
+  };
+  // an AI is off (cannot be picked) until it is signed in
+  const aiOpen = (p) => ['in', 'free', 'unknown'].includes(gateOf(p));
+  function makeChooser({ name, pick, panel, via, gate, box, picker, effort, write, note, claudeModel = true, onChange }) {
+    let vendor = null, provider = null, shownFor = null, preset = {};
+    const isLocal = () => !(state.client && state.client.local === false);
+    function cards() {
+      pick.innerHTML = aiVendors().map((v) => {
+        const provs = vendorProvs(v), lead = v.provs ? provs[0] : 'api', st = v.provs ? gateOf(lead) : 'free';
+        // off until signed in: the card cannot be picked, it offers the sign-in itself (the one in use stays shown as picked)
+        const off = v.provs && !provs.some(aiOpen), cur = v.id === vendor;
+        const act = off && st === 'out' && isLocal() ? `<button type="button" class="btn small ai-signin" data-card-signin="${esc(lead)}">Sign in</button>`
+          : `<span class="ai-ready ${st}"><i></i>${READY[st]}</span>`;
+        return `<label class="ai-opt ai-vendor ai-k-${aiKind(lead)}${off ? ' off' : ''}"${off ? ` title="${esc(READY[st])} เลือกได้หลัง Sign in"` : ''}><input type="radio" name="${name}" value="${v.id}"${cur ? ' checked' : ''}${off && !cur ? ' disabled' : ''}>
+          ${aiLogo(lead, 'lg')}<b>${esc(v.name)}</b><small>${esc(v.by)}</small>${act}</label>`;
+      }).join('');
+    }
+    function gateHTML(p, g) {
+      const acc = accOf(p), n = vendorOf(p).name;
+      if (g === 'free') return '';
+      if (g === 'in') return `<div class="ai-acct"><span class="acc-av">${esc((acc.email || n)[0].toUpperCase())}</span><span class="who"><b>${esc(acc.email || acc.method || 'Sign in แล้ว')}</b><small>Sign in กับ ${esc(n)} แล้ว เปลี่ยนบัญชีได้ที่ ตั้งค่า → บัญชี AI</small></span>${acc.plan ? `<em class="plan">${esc(acc.plan)}</em>` : ''}</div>`;
+      if (g === 'missing') return `<div class="ai-lock"><b>ยังไม่ได้ติดตั้ง ${CLI_NAME[p]}</b><p>${CLI_HELP[p]}</p><button type="button" class="btn small" data-gate="recheck">ตรวจอีกครั้ง</button></div>`;
+      if (g === 'wait') return `<div class="ai-lock wait"><b>รอ Sign in ในหน้าต่างที่เปิดขึ้น…</b><p>ล็อกอินในเบราว์เซอร์ให้เสร็จ แล้วช่องเลือกโมเดลจะเปิดเอง</p><button type="button" class="btn small ghost" data-gate="cancel">ยกเลิก</button></div>`;
+      return `<div class="ai-lock"><b>Sign in ${esc(n)} ก่อนเลือกโมเดล</b><p>หน้าต่างของ ${CLI_NAME[p]} จะเปิดขึ้นและพาไปล็อกอินในเบราว์เซอร์ ออฟฟิศไม่เห็นรหัสผ่าน</p>${isLocal() ? `<span class="ai-lock-do"><button type="button" class="btn ai-signin" data-gate="signin">Sign in ด้วยบัญชี ${esc(n)}</button><button type="button" class="btn small ghost" data-gate="recheck">ตรวจอีกครั้ง</button></span>` : '<p>Sign in ได้จากคอมเครื่องหลักเท่านั้น</p>'}</div>`;
+    }
+    const writeNote = () => { if (provider) note.textContent = (provider === 'claude' && !claudeModel ? 'โมเดลตามค่าเริ่มต้นของ Claude ด้านล่าง · ' : '') + aiNoteText(provider, !!write.value); };
+    function render() {
+      cards();
+      panel.hidden = !vendor;
+      if (!vendor) { picker.clear(); shownFor = null; onChange && onChange(null); return; }
+      const provs = vendorProvs(VENDORS.find((v) => v.id === vendor));
+      if (!provs.includes(provider)) { provider = provs.find(aiOpen) || provs[0]; shownFor = null; }
+      via.hidden = provs.length < 2;
+      via.innerHTML = provs.length < 2 ? '' : provs.map((k) => {
+        const [t, s] = VIA[k] || [state.config.providers[k].label, state.config.providers[k].host];
+        const off = !aiOpen(k) && k !== provider;
+        return `<label class="ai-via-opt${off ? ' off' : ''}"><input type="radio" name="${name}Via" value="${esc(k)}"${k === provider ? ' checked' : ''}${off ? ' disabled' : ''}><b>${esc(t)}</b><small>${esc(off ? READY[gateOf(k)] : s)}</small></label>`;
+      }).join('');
+      const g = gateOf(provider), open = aiOpen(provider);
+      gate.innerHTML = gateHTML(provider, g);
+      gate.hidden = g === 'free' || g === 'unknown';
+      box.hidden = !open;
+      if (open && !(provider === 'claude' && !claudeModel)) {
+        if (shownFor !== provider) { picker.set(provider, preset.provider === provider ? preset.model || '' : '', preset.provider === provider ? preset.effort || '' : ''); shownFor = provider; }
+      } else { picker.clear(); shownFor = null; }
+      write.closest('label').hidden = !open || !state.config.providers[provider].write;
+      writeNote();
+      onChange && onChange(provider);
+    }
+    pick.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-card-signin]');
+      if (!b) return;
+      e.preventDefault();
+      const p = b.dataset.cardSignin;
+      send({ t: 'ai-account', op: 'signin', provider: p, id: state.accounts[p].active });
+    });
+    pick.addEventListener('change', (e) => { if (e.target.name !== name) return; vendor = e.target.value; provider = null; write.value = ''; render(); });
+    via.addEventListener('change', (e) => { provider = e.target.value; write.value = ''; render(); });
+    write.addEventListener('change', writeNote);
+    gate.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-gate]');
+      if (!b) return;
+      const op = { signin: 'signin', cancel: 'cancel', recheck: 'refresh' }[b.dataset.gate];
+      send({ t: 'ai-account', op, provider, id: state.accounts[provider].active });
+    });
+    return {
+      // sel = the saved choice ({provider, model, effort, write}) or null for none
+      open(sel, defaults) { preset = sel || defaults || {}; provider = sel ? sel.provider : null; vendor = sel ? (vendorOf(sel.provider) || {}).id || null : null; write.value = sel && sel.write ? '1' : ''; shownFor = null; render(); },
+      refresh: render,
+      ready() { return !!vendor && !!provider && aiOpen(provider); },
+      gate() { return provider ? gateOf(provider) : ''; },
+      value() { return { provider, model: provider === 'claude' && !claudeModel ? '' : picker.get(), effort: effort.value, write: write.value === '1' }; },
+      get provider() { return provider; },
+    };
+  }
+  function aiNoteText(p, write) {
+    const profile = state.config.providers[p];
+    if (!profile) return '';
+    if (p === 'claude') return 'ใช้บัญชีที่ล็อกอินใน Claude Code';
+    return (profile.http ? `ส่งข้อความไปยัง ${profile.host} · อ่านและแก้ไฟล์เองไม่ได้` :
+      p === 'gemini' ? 'ใช้ Gemini CLI ในโหมดวางแผนเท่านั้น' :
+      (p === 'ollama' ? 'ใช้ Codex CLI กับ Ollama ในเครื่อง' : 'ใช้บัญชีที่ล็อกอินใน Codex CLI') +
+      (write ? ' · เมื่ออนุมัติแล้ว รันคำสั่งและแก้ไฟล์ได้ทั้งรอบ ไม่มี Undo ของออฟฟิศ' : ' · อ่านอย่างเดียว')) +
+      (profile.efforts.length ? ' · เลือก Effort ตามที่โมเดลรองรับ หากไม่แน่ใจใช้ค่าเริ่มต้น' : ' · เครื่องมือนี้กำหนดระดับการคิดเอง') +
+      ' · ไม่รวมค่าใช้จ่ายในยอด Claude';
   }
 
   /* ================= dressing room ================= */
@@ -3244,12 +3469,44 @@
   const form = $('#agentForm');
   // the test-mode switch belongs to a QA role only (same test as server.js isQA)
   const IS_QA = /\bQA\b|tester|ทดสอบ/i;
-  const agTestShow = () => { $('.ag-test', form).hidden = !IS_QA.test(form.role.value); };
+  // provider '' = follow the office AI; on a non-Claude office its model is the office's (parked picker)
+  const agProv = () => form.provider.value || officeProv();
+  function fillAgentProviders(sel) {
+    form.provider.replaceChildren(new Option('ตามออฟฟิศ · ' + aiName(officeProv()), ''));
+    for (const k of aiChoices()) {
+      const off = !aiOpen(k);
+      const o = new Option(state.config.providers[k].label + (off ? ` (${READY[gateOf(k)]})` : ''), k);
+      o.disabled = off && k !== sel;
+      form.provider.add(o);
+    }
+    form.provider.value = sel;
+  }
+  const agParked = () => !form.provider.value && officeProv() !== 'claude';
+  const agTestShow = () => { $('.ag-test', form).hidden = agProv() !== 'claude' || !IS_QA.test(form.role.value); };
   form.role.addEventListener('input', agTestShow);
   for (const [k, map] of Object.entries(LOOK_SLOTS)) form[k].innerHTML = opts(map);
   const PC_TYPES = { dual: 'จอคู่', single: 'จอใหญ่จอเดียว', laptop: 'โน้ตบุ๊ก', laptopmon: 'โน้ตบุ๊ก + จอเสริม' };
   form.pc.innerHTML = opts(PC_TYPES);
-  const agentModel = setupModelSelect(form);
+  const agentModel = setupModelSelect(form.model, form.effort, form.modelCustom, agentHero);
+  function showProvider() {
+    const p = agProv(), alt = p !== 'claude', parked = agParked();
+    const profile = state.config.providers[p];
+    if (parked) agentModel.park();
+    form.providerWrite.parentElement.hidden = !profile.write || parked;
+    const note = $('#providerNote');
+    note.hidden = !alt;
+    const oa = state.config.ai;
+    note.textContent = parked ? `ใช้ ${aiName(p)}${oa.model ? ' · ' + oa.model : ''} ตามที่ตั้งในออฟฟิศ · ${aiNoteText(p, oa.write)}` : aiNoteText(p, !!form.providerWrite.value);
+    agTestShow();
+    agentHero();
+  }
+  form.provider.addEventListener('change', () => {
+    form.providerWrite.value = '';
+    agentModel.set(agProv());
+    showProvider();
+  });
+  form.providerWrite.addEventListener('change', showProvider);
+
   function openAgentDialog(agent) {
     state.editing = agent ? agent.id : null;
     $('#dlgTitle').textContent = agent ? `แก้ไข ${agent.name}` : 'เพิ่มพนักงาน';
@@ -3262,8 +3519,10 @@
     form.room.value = agent ? agent.room : state.config.rooms[0].id;
     form.prompt.value = agent ? agent.prompt || '' : '';
     form.workdir.value = agent ? agent.workdir || '' : '';
-    agentModel.set(agent ? agent.model || '' : '');
-    form.effort.value = agent ? agent.effort || '' : '';
+    fillAgentProviders(agent?.ownAI ? agent.provider : '');
+    agentModel.set(agProv(), agent?.model || '', agent?.effort || '');
+    form.providerWrite.value = agent?.providerWrite ? '1' : '';
+    showProvider();
     form.testMode.value = agent && agent.testMode ? '1' : '';
     agTestShow();
     form.pc.value = (agent && agent.pc) || 'dual';
@@ -3293,7 +3552,9 @@
     $('#agIdTag').textContent = id ? `@${id}` : '@—';
     $('#agIdTag').hidden = !id;
     $('#agModelTag').textContent = form.model.value === '__custom' ? form.modelCustom.value.trim() || 'โมเดลอื่น' : opt ? opt.text : '';
+    if (agProv() !== 'claude') $('#agModelTag').textContent = [aiName(agProv()), agParked() ? state.config.ai.model : agentModel.get()].filter(Boolean).join(' · ');
     $('#agModelTag').hidden = !$('#agModelTag').textContent;
+    if (!$('#agModelTag').hidden) $('#agModelTag').innerHTML = aiLogo(agProv(), 'xs') + esc($('#agModelTag').textContent);
     $('#agPromptCount').textContent = `${form.prompt.value.length}/4000`;
   }
   ['role', 'id', 'model', 'modelCustom', 'prompt'].forEach((n) => { form[n].addEventListener('input', agentHero); form[n].addEventListener('change', agentHero); });
@@ -3355,7 +3616,9 @@
     const agent = {
       id: isNew ? form.id.value.trim() : state.editing, name: form.name.value, role: form.role.value, room: form.room.value,
       prompt: form.prompt.value, workdir: form.workdir.value, canDelegate: form.canDelegate.checked, look: formLook(),
-      model: agentModel.get(), effort: form.effort.value, testMode: form.testMode.value === '1' && IS_QA.test(form.role.value), pc: form.pc.value, gender: form.gender.value,
+      provider: form.provider.value, providerWrite: form.providerWrite.value === '1',
+      model: agParked() ? '' : agentModel.get(),
+      effort: agParked() ? '' : form.effort.value, testMode: agProv() === 'claude' && form.testMode.value === '1' && IS_QA.test(form.role.value), pc: form.pc.value, gender: form.gender.value,
     };
     if (send({ t: 'save-agent', isNew, agent })) dlg.close();
   });
@@ -3527,7 +3790,7 @@
     });
     $('#lfList').innerHTML = '<li><button type="button" class="lf-floor lf-add" data-lf="add"><span class="lf-n">＋</span><span class="lf-txt"><b>สร้างชั้นใหม่</b><small>เพิ่มโปรเจกต์ แล้วจะได้ชั้นใหม่บนสุด</small></span></button></li>'
       + floors.join('')
-      + `<li><button type="button" class="lf-floor lf-g${Office.scene === 'village' ? ' on' : ''}" data-lf="g"><span class="lf-n">G</span><span class="lf-txt"><b>ชั้นล่าง · หมู่บ้าน</b><small>บ้านของคุณฝั่งตรงข้ามบริษัท</small></span></button></li>`;
+      + (!Office.villageOn ? '' : `<li><button type="button" class="lf-floor lf-g${Office.scene === 'village' ? ' on' : ''}" data-lf="g"><span class="lf-n">G</span><span class="lf-txt"><b>ชั้นล่าง · หมู่บ้าน</b><small>บ้านของคุณฝั่งตรงข้ามบริษัท</small></span></button></li>`);
   }
   function openLift() {
     const d = liftDlg();
@@ -4983,8 +5246,9 @@ function ibxLinkHTML(s, sync) {
   function requestDir(msg) {
     return new Promise((resolve) => {
       const reqId = ++state.reqSeq;
-      state.pending.set(reqId, resolve);
-      if (!send({ ...msg, reqId })) { state.pending.delete(reqId); resolve(null); }
+      const timer = msg.t === 'model-list' && setTimeout(() => { state.pending.delete(reqId); resolve(null); }, 23000);
+      state.pending.set(reqId, response => { if (timer) clearTimeout(timer); resolve(response); });
+      if (!send({ ...msg, reqId })) { if (timer) clearTimeout(timer); state.pending.delete(reqId); resolve(null); }
     });
   }
   let fdCurrent = null, fdResolve = null;
@@ -5035,13 +5299,95 @@ function ibxLinkHTML(s, sync) {
   const sform = $('#settingsForm');
   const pField = (k) => sform['p' + k[0].toUpperCase() + k.slice(1)];
   for (const [k, map] of Object.entries(LOOK_SLOTS)) pField(k).innerHTML = opts(map);
-  const defaultModel = setupModelSelect(sform);
   const MF = { chat: 'mfChat', work: 'mfWork', plan: 'mfPlan', light: 'mfLight', sub: 'mfSub' };
-  const fillKindModel = (sel, v) => {
-    const map = { ...MODELS, '': 'ตามโมเดลของแต่ละคน' };
-    delete map.__custom;
-    sel.innerHTML = opts(map, v) + (v && !map[v] ? `<option value="${esc(v)}" selected>${esc(v)}</option>` : '');
-  };
+  const defaultModel = setupModelSelect(sform.model, sform.effort, sform.modelCustom, rows => {
+    for (const name of Object.values(MF)) fillKindModel(sform[name], sform[name].value, rows);
+  });
+  const textPicker = setupModelSelect(sform.textModel, sform.textEffort, sform.textCustom);
+  const officeChooser = makeChooser({
+    name: 'officeVendor', pick: $('#officeAiPick'), panel: $('#officeAiPanel'), via: $('#officeAiVia'), gate: $('#officeAiGate'), box: $('#officeAiModel'),
+    picker: setupModelSelect(sform.officeModel, sform.officeEffort, sform.officeCustom), effort: sform.officeEffort, write: sform.officeWrite, note: $('#officeAiNote'),
+    claudeModel: false,   // the Claude card right below holds Claude's model
+    onChange: (p) => { if (p) $('#officeAiCard').dataset.kind = aiKind(p); },
+  });
+  // บัญชี AI: one block per CLI, its accounts, who is signed in, and which one the office uses
+  function renderAccounts() {
+    const box = $('#aiAccList');
+    if (!box || !state.accounts) return;
+    box.innerHTML = Object.entries(state.accounts).map(([p, v]) => `<div class="acc-prov ai-k-${aiKind(p)}">
+      <div class="acc-h">${aiLogo(p, 'lg')}<span class="acc-t"><b>${esc(aiName(p))}</b><small>${esc(aiSub(p))}</small></span>${v.multi ? `<button type="button" class="btn small ghost" data-acc="add" data-p="${p}">เพิ่มบัญชี</button>` : ''}</div>
+      <ul>${v.accounts.map((a) => {
+        const on = v.active === a.id, pend = v.pending === a.id;
+        const d = `data-p="${p}" data-id="${esc(a.id)}"`;
+        const who = pend ? 'รอ Sign in ในหน้าต่างที่เปิดขึ้น…' : a.loggedIn ? a.email || a.method || 'Sign in แล้ว' : a.error || 'ยังไม่ Sign in';
+        const init = a.loggedIn ? (a.email || a.name || aiName(p))[0].toUpperCase() : '';
+        return `<li class="acc-row${on ? ' on' : ''}${a.loggedIn ? ' in' : ''}">
+          <span class="acc-av${init ? '' : ' off'}">${esc(init)}</span>
+          <span class="acc-who"><b title="${esc(who)}">${esc(who)}</b><small>${a.main ? 'บัญชีหลักในเครื่อง' : esc(a.name || 'บัญชีเพิ่มเติม')}${a.loggedIn && a.plan ? `<em class="plan">${esc(a.plan)}</em>` : ''}</small></span>
+          ${on ? '<span class="acc-on">ใช้อยู่</span>' : v.multi && a.loggedIn ? `<button type="button" class="btn small" data-acc="use" ${d}>ใช้บัญชีนี้</button>` : ''}
+          ${pend ? `<button type="button" class="btn small ghost" data-acc="cancel" ${d}>ยกเลิก</button>` : a.loggedIn ? (p === 'gemini' ? '' : `<button type="button" class="btn small ghost" data-acc="signout" ${d}>Sign out</button>`) : a.missing ? '' : `<button type="button" class="btn small ai-signin" data-acc="signin" ${d}>Sign in</button>`}
+          ${!a.main && !on ? `<button type="button" class="btn small ghost danger" data-acc="remove" ${d}>ลบ</button>` : ''}
+        </li>`;
+      }).join('')}</ul></div>`).join('');
+  }
+  $('#aiAccList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-acc]');
+    if (!b) return;
+    const op = b.dataset.acc, provider = b.dataset.p, id = b.dataset.id, a = id && state.accounts[provider].accounts.find((x) => x.id === id);
+    if (op === 'add') {
+      const name = await ask({ title: `เพิ่มบัญชี ${aiName(provider)}`, text: 'ตั้งชื่อไว้แยกบัญชี แล้วหน้าต่าง Sign in จะเปิดขึ้น', input: true, placeholder: 'เช่น งาน, ส่วนตัว', ok: 'เพิ่มและ Sign in' });
+      if (name !== null && name !== undefined && name !== false) send({ t: 'ai-account', op, provider, name: String(name).trim() });
+      return;
+    }
+    if (op === 'signout' && !(await ask({ title: `Sign out ${aiName(provider)}?`, text: a.main ? 'นี่คือบัญชีหลักในเครื่อง CLI ที่เปิดใน terminal จะออกจากระบบด้วย' : 'พนักงานที่ใช้บัญชีนี้จะทำงานไม่ได้จนกว่าจะ Sign in ใหม่', ok: 'Sign out', danger: true }))) return;
+    if (op === 'remove' && !(await ask({ title: `ลบบัญชี ${a.name || ''}?`, text: 'ข้อมูล Sign in ของบัญชีนี้ในเครื่องจะถูกลบ', ok: 'ลบ', danger: true }))) return;
+    if (op === 'use' && !(await ask({ title: `ใช้บัญชีนี้กับ ${aiName(provider)}?`, text: provider === 'claude' ? 'พนักงานที่ใช้ Claude จะเริ่มบทสนทนาใหม่ในงานถัดไป โควตาที่แสดงจะเป็นของบัญชีนี้' : 'งานถัดไปของพนักงานที่ใช้ตัวนี้จะใช้บัญชีนี้', ok: 'สลับบัญชี' }))) return;
+    send({ t: 'ai-account', op, provider, id });
+  });
+  function accountsChanged() {
+    renderAccounts();
+    if (sdlg.open) officeChooser.refresh();
+    if (afDlg.open) afChooser.refresh();
+    if (form.closest('dialog')?.open) fillAgentProviders(form.provider.value);
+  }
+
+  // first start: pick the office AI (cards), then its model
+  const afDlg = $('#aiFirstDialog'), afForm = $('#aiFirstForm');
+  let aiAsked = false;
+  const afGo = afForm.querySelector('.af-go');
+  const afChooser = makeChooser({
+    name: 'aiVendor', pick: $('#aiFirstPick'), panel: $('#aiFirstPanel'), via: $('#aiFirstVia'), gate: $('#aiFirstGate'), box: $('#aiFirstModel'),
+    picker: setupModelSelect(afForm.model, afForm.effort, afForm.modelCustom), effort: afForm.effort, write: afForm.write, note: $('#aiFirstNote'),
+    onChange: (p) => {
+      if (p) afDlg.dataset.kind = aiKind(p); else delete afDlg.dataset.kind;
+      const hero = $('#aiFirstHero'), want = p ? aiKind(p) : '';
+      if (hero.dataset.k !== want) { hero.dataset.k = want; hero.innerHTML = p ? aiLogo(p, 'xl') : ''; }
+      afGo.disabled = !afChooser || !afChooser.ready();
+      const g = p && afChooser ? afChooser.gate() : '';
+      afGo.textContent = !p ? 'เลือก AI ก่อน' : afChooser.ready() ? 'เริ่มใช้' : g === 'missing' ? 'ติดตั้งก่อน' : 'Sign in ก่อน';
+    },
+  });
+  function askOfficeAI() {
+    if (aiAsked || !state.config || state.config.ai || (state.client && state.client.local === false) || afDlg.open) return;
+    aiAsked = true;
+    const st = state.config.settings || {};
+    afChooser.open(null, { provider: 'claude', model: st.model || '' , effort: st.effort || '' });
+    send({ t: 'ai-account', op: 'refresh' });   // signed in from a terminal since the server started: the cards open
+    afDlg.showModal();
+  }
+  afForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!afChooser.ready()) return;
+    const v = afChooser.value();
+    if (state.config.providers[v.provider].required && !v.model) return toast('เลือกโมเดลก่อน', 'error');
+    if (send({ t: 'office-ai', ai: v })) afDlg.close();
+  });
+  function fillKindModel(sel, value, rows = []) {
+    sel.replaceChildren(new Option('ตามโมเดลของแต่ละคน', ''));
+    for (const row of rows) if (row.id) sel.add(new Option(row.label, row.id));
+    if (value && !rows.some(r => r.id === value)) sel.add(new Option(value, value));
+    sel.value = value;
+  }
   const PERM_NOTE = {
     acceptEdits: 'สร้างและแก้ไฟล์ได้เอง คำสั่ง Bash รันได้เฉพาะที่อยู่ในรายการอนุญาตด้านล่าง',
     default: 'อ่านไฟล์ได้ แต่แก้ไฟล์หรือรันคำสั่งได้เฉพาะที่อยู่ในรายการอนุญาต',
@@ -5088,6 +5434,11 @@ function ibxLinkHTML(s, sync) {
     const nb = $(`#setNav button[data-sec="${id}"]`);
     if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (id === 'lock') renderLockSet();
+    if (id === 'display') {
+      for (const input of sform.office25Style) Office.previewOffice(input.nextElementSibling, input.value);
+      for (const input of sform.office3dStyle) Office.previewOffice(input.nextElementSibling, input.value, true);
+      for (const input of sform.character25Style) Office.previewCharacter25(input.nextElementSibling, input.value);
+    }
   }
   $$('#setNav button').forEach((b) => b.addEventListener('click', () => showSet(b.dataset.sec)));
   $('#settingsX').addEventListener('click', () => sdlg.close());
@@ -5193,6 +5544,12 @@ function ibxLinkHTML(s, sync) {
   sform.connectors.addEventListener('change', reachHow);
   sform.rulesEvery.addEventListener('input', reachHow);
 
+  function showTextAI(value = '', effort = '') {
+    const p = sform.textProvider.value;
+    if (p) textPicker.set(p, value, effort);
+    else textPicker.clear();
+  }
+  sform.textProvider.addEventListener('change', () => showTextAI());
   function openSettings(focus) {
     const st = state.config.settings;
     const cal = state.calendar;
@@ -5223,9 +5580,20 @@ function ibxLinkHTML(s, sync) {
     sform.officeLook.value = state.config.office.look || 'classic';
     sform.officeSurround.value = state.config.office.surround || '';
     previewMe();
-    defaultModel.set(st.model || '');
+    $('#officeAiCard').hidden = !local;
+    const oa = state.config.ai;
+    officeChooser.open(oa || { provider: 'claude' });
+    $('#aiAccCard').hidden = !local;
+    renderAccounts();
+    if (local) send({ t: 'ai-account', op: 'refresh' });
+
+    $('#textAiCard').hidden = !local;
+    const shared = state.config.textAI;
+    const apis = Object.entries(state.config.providers).filter(([, v]) => v.http);
+    sform.textProvider.innerHTML = opts({ '': 'Claude Code', ...Object.fromEntries(apis.map(([k, v]) => [k, v.label + ' · ' + v.host])) }, shared?.provider || '');
+    showTextAI(shared?.model, shared?.effort);
     for (const [k, name] of Object.entries(MF)) fillKindModel(sform[name], (st.modelFor || {})[k] || '');
-    sform.effort.value = st.effort || '';
+    defaultModel.set('claude', st.model || '', st.effort || '');
     sform.cheapMeetings.checked = st.cheapMeetings !== false;
     sform.askPermission.checked = st.askPermission !== false;
     sform.chrome.checked = !!st.chrome;
@@ -5243,6 +5611,9 @@ function ibxLinkHTML(s, sync) {
     sform.editorCommand.value = st.editorCommand || 'code';
     updatePermNote();
     sform.quality.value = display.quality;
+    sform.office25Style.value = Office.office25;
+    sform.office3dStyle.value = Office.office3d;
+    sform.character25Style.value = Office.character25;
     sform.weather.value = display.weather;
     if (window.I18N) sform.voiceLang.innerHTML = Object.values(I18N.langs).map((l) => `<option value="${l.voice}">${l.name}</option>`).join('');
     sform.voiceLang.value = voice.lang;
@@ -5293,6 +5664,16 @@ function ibxLinkHTML(s, sync) {
     localStorage.setItem('ao.standup', sform.standupOn.checked ? '1' : '0');
     localStorage.setItem('ao.wrap', sform.wrapOn.checked ? '1' : '0');
     display.quality = sform.quality.value;
+    if (sform.office25Style.value !== Office.office25) {
+      Office.setOffice25(sform.office25Style.value);
+      localStorage.setItem('ao.office25', Office.office25);
+    }
+    if (sform.office3dStyle.value !== Office.office3d) {
+      Office.setOffice3d(sform.office3dStyle.value);
+      localStorage.setItem('ao.office3d', Office.office3d);
+    }
+    Office.setCharacter25(sform.character25Style.value);
+    localStorage.setItem('ao.character25', Office.character25);
     display.showFps = sform.showFps.checked;
     localStorage.setItem('ao.quality', display.quality);
     display.weather = sform.weather.value;
@@ -5310,7 +5691,14 @@ function ibxLinkHTML(s, sync) {
     }
     const calUrl = sform.calUrl.value.trim();
     if (calUrl && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    const textAI = sform.textProvider.value ? { provider: sform.textProvider.value, model: textPicker.get(), effort: sform.textEffort.value } : null;
+    if (state.client.local && textAI && !textAI.model) return toast('ใส่ชื่อโมเดลสำหรับงานข้อความส่วนกลาง', 'error');
+    // a pick that is not signed in yet leaves the office AI as it was
+    const officeAI = officeChooser.ready() ? officeChooser.value() : undefined;
+    if (state.client.local && officeAI && state.config.providers[officeAI.provider]?.required && !officeAI.model) return toast('เลือกโมเดลของ AI ของออฟฟิศ', 'error');
     if (send({ t: 'save-settings', settings: {
+      textAI: state.client.local ? textAI : undefined,
+      officeAI: state.client.local ? officeAI : undefined,
       calendar: { icsUrl: calUrl, clear: calClear, days: Number(sform.calDays.value), refreshMin: Number(sform.calRefresh.value) },
       lang: sform.lang.value, officeName: sform.officeName.value, charStyle: sform.charStyle.value, officeLook: sform.officeLook.value, officeSurround: sform.officeSurround.value, permissionMode: sform.permissionMode.value, allowedTools: sform.allowedTools.value.split('\n'),
       model: defaultModel.get(), modelFor: Object.fromEntries(Object.entries(MF).map(([k, name]) => [k, sform[name].value])), effort: sform.effort.value, cheapMeetings: sform.cheapMeetings.checked, askPermission: sform.askPermission.checked, chrome: sform.chrome.checked, planFirst: sform.planFirst.checked, askFirst: sform.askFirst.checked, coldReset: sform.coldReset.checked, autoCompact: sform.autoCompact.checked, caveman: sform.caveman.checked, peerReview: sform.peerReview.checked, approveSplit: sform.approveSplit.checked,
@@ -8114,20 +8502,36 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     return 'รีเซ็ต ' + (dayKey(at) === dayKey(Date.now()) ? hhmm(at) : `${new Date(at).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })} ${hhmm(at)}`);
   }
   const leftColor = (left) => (left < 20 ? 'var(--alarm)' : left < 40 ? 'var(--sun)' : 'var(--mint)');
+  /* quota per AI: Claude (state.limits) and Codex (state.quotas.codex), each shown while something uses it;
+     the chip and the phone battery follow the office AI (Claude when the office AI has no quota to read) */
+  const QUOTA_AI = [
+    { p: 'claude', name: 'Claude', of: () => state.limits, src: 'ตัวเลขเดียวกับคำสั่ง /usage ใน Claude Code' },
+    { p: 'codex', name: 'ChatGPT (Codex)', of: () => state.quotas && state.quotas.codex, src: 'ตัวเลขเดียวกับหน้าการใช้งานใน Codex' },
+  ];
+  const quotaUsed = (p) => (state.config.ai && state.config.ai.provider === p) || [...state.agents.values()].some((a) => (a.provider || 'claude') === p);
+  function mainQuota() {
+    const want = (state.config && state.config.ai && state.config.ai.provider) || 'claude';
+    const q = QUOTA_AI.find((x) => x.p === want);
+    const l = q && q.of();
+    return l && l.ok ? { ...q, l } : { ...QUOTA_AI[0], l: state.limits };
+  }
   function limitsHTML() {
-    const l = state.limits;
-    if (!l) return '';
-    const head = `<div class="cost-head"><span>โควตา Claude${l.plan ? ` (${esc(l.plan.charAt(0).toUpperCase() + l.plan.slice(1))})` : ''}</span><button type="button" class="linkbtn" id="limitsRefresh">รีเฟรช</button></div>`;
+    if (!state.config) return '';
+    const shown = QUOTA_AI.filter((q) => q.of() && (q.p === 'claude' ? quotaUsed('claude') || !state.config.ai : quotaUsed(q.p)));
+    return shown.map((q, i) => quotaBlockHTML(q, q.of(), i === 0)).join('');
+  }
+  function quotaBlockHTML(q, l, first) {
+    const head = `<div class="cost-head"><span>${aiLogo(q.p, 'xs')} โควตา ${esc(q.name)}${l.plan ? ` (${esc(l.plan.charAt(0).toUpperCase() + l.plan.slice(1))})` : ''}</span>${first ? '<button type="button" class="linkbtn" id="limitsRefresh">รีเฟรช</button>' : ''}</div>`;
     if (!l.ok) return `<div class="quota">${head}<p class="cost-note">${esc(l.error || 'ยังอ่านโควตาไม่ได้')}</p></div>`;
     const rows = l.items.map((x) => {
       const left = 100 - x.pct;
       return `<div class="quota-row"><div class="q-top"><span>${esc(LIMIT_TEXT[x.kind] || x.kind)}</span><b style="color:${leftColor(left)}">เหลือ ${Math.round(left)}%</b></div><span class="bar"><i style="width:${Math.max(2, x.pct)}%;background:${leftColor(left)}"></i></span><small>ใช้ไป ${Math.round(x.pct)}% · ${resetText(x.resetsAt)}</small></div>`;
     }).join('');
     const extra = l.extra ? `<div class="cost-sub">เครดิตเสริม ใช้ไป ${Math.round(l.extra.pct)}%</div>` : '';
-    return `<div class="quota">${head}${rows}${extra}${l.error ? `<p class="cost-note">${esc(l.error)}</p>` : ''}<p class="cost-note">อัปเดต ${ago(l.updatedAt)} · ตัวเลขเดียวกับคำสั่ง /usage ใน Claude Code</p></div>`;
+    return `<div class="quota">${head}${rows}${extra}${l.error ? `<p class="cost-note">${esc(l.error)}</p>` : ''}<p class="cost-note">อัปเดต ${ago(l.updatedAt)} · ${l.fromLog ? 'อ่านจากงานล่าสุดของ Codex' : q.src}</p></div>`;
   }
   function renderLimits() {
-    const l = state.limits;
+    const mq = state.config ? mainQuota() : { name: 'Claude', l: state.limits }, l = mq.l;
     Office.setLimits(l);
     const chip = $('#quotaChip');
     const first = l && l.ok && l.items[0];
@@ -8139,11 +8543,11 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     batt.style.setProperty('--lv', first ? Math.max(0.06, bLeft / 100) : 1);
     batt.style.setProperty('--bc', first ? leftColor(bLeft) : 'rgba(255,255,255,.85)');
     for (const n of batt.querySelectorAll('b')) n.textContent = first ? Math.round(bLeft) : '';
-    batt.title = first ? `แบต = โควตา Claude เหลือ ${Math.round(bLeft)}%` : 'แบต = โควตา Claude';
+    batt.title = first ? `แบต = โควตา ${mq.name} เหลือ ${Math.round(bLeft)}%` : `แบต = โควตา ${mq.name}`;
     if (first) {
       const left = 100 - first.pct;
       chip.innerHTML = `<i class="q-ring" style="--c:${leftColor(left)};--p:${Math.max(0, Math.min(100, left))}"></i><b>${Math.round(left)}%</b> <span class="sl">โควตาเหลือ</span>`;
-      chip.title = l.items.map((x) => `${LIMIT_TEXT[x.kind] || x.kind}: เหลือ ${Math.round(100 - x.pct)}% (${resetText(x.resetsAt)})`).join('\n');
+      chip.title = `โควตา ${mq.name}\n` + l.items.map((x) => `${LIMIT_TEXT[x.kind] || x.kind}: เหลือ ${Math.round(100 - x.pct)}% (${resetText(x.resetsAt)})`).join('\n');
     }
   }
   $('#quotaChip').addEventListener('click', () => { showTab('feed'); setTimeout(() => $('#costBox').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
@@ -8445,6 +8849,9 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   });
   // picked up or put down (G next to a table): the notebook's menu bar says where it is
   Office.onLaptop = (where) => { $('#lapWhere').textContent = where; toast(where === 'ถือติดตัว' ? 'หยิบโน้ตบุ๊กไปด้วยแล้ว' : `${where}แล้ว · กด E หรือคลิกเพื่อเปิด`); };
+  Office.setOffice25(localStorage.getItem('ao.office25'));
+  Office.setOffice3d(localStorage.getItem('ao.office3d'));
+  Office.setCharacter25(localStorage.getItem('ao.character25'));
   applyDisplay();
 
   /* ================= sounds + desktop notifications ================= */
@@ -12111,7 +12518,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     add('คำสั่ง', ic('calendar'), 'เรียกประชุม', 'ให้ทีมช่วยคิดและแตกงาน', () => openMeetingDialog(), 'meeting');
     add('คำสั่ง', ic('inbox'), 'ถาดงานรอตรวจ', 'งานรอตรวจ ติดปัญหา และแผนรออนุมัติ', () => openReview(), 'review inbox');
     add('คำสั่ง', ic('book'), 'คู่มือโปรเจกต์', 'แก้ CLAUDE.md', () => openGuide(), 'guide claude.md');
-    add('คำสั่ง', ic('elevator'), Office.scene === 'village' ? 'กลับออฟฟิศ' : 'กลับบ้าน', Office.scene === 'village' ? 'ขึ้นลิฟต์ไปออฟฟิศ' : 'ลงลิฟต์ไปบ้านฝั่งตรงข้ามบริษัท', () => Office.goScene(Office.scene === 'village' ? 'office' : 'village'), 'home house village lift elevator บ้าน ลิฟต์');
+    if (Office.villageOn || Office.scene === 'village') add('คำสั่ง', ic('elevator'), Office.scene === 'village' ? 'กลับออฟฟิศ' : 'กลับบ้าน', Office.scene === 'village' ? 'ขึ้นลิฟต์ไปออฟฟิศ' : 'ลงลิฟต์ไปบ้านฝั่งตรงข้ามบริษัท', () => Office.goScene(Office.scene === 'village' ? 'office' : 'village'), 'home house village lift elevator บ้าน ลิฟต์');
     add('คำสั่ง', ic('sofa'), decorOn() ? 'เลิกจัดห้อง' : 'จัดห้อง', 'วาง ย้าย หมุน ต้นไม้ โคมไฟ ม้านั่ง ของแต่งในออฟฟิศเอง', () => toggleDecor(), 'decor furniture แต่งห้อง จัดห้อง ย้ายของ วางของ เฟอร์นิเจอร์');
     add('คำสั่ง', ic('gamepad'), 'เล่นเกม Bug Snake', 'ตู้เกมในเลานจ์ งูกินบั๊ก แข่งคะแนนกับทีม', () => openArcade(), 'arcade game เกม snake งู ตู้เกม เล่น');
     add('คำสั่ง', ic('camera'), 'โหมดถ่ายรูป', 'ซ่อนเมนูทั้งหมด เลือกกรอบและฟิลเตอร์ แล้วถ่ายออฟฟิศเป็นรูป', () => photoMode(true), 'photo camera screenshot ถ่ายรูป รูป กล้อง แคปจอ');

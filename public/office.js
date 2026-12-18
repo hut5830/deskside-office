@@ -176,6 +176,16 @@
   // 'film' = animated-film people: a big soft head, round glossy eyes under real lids, gradient shading and almost no outline
   const FILM_BODY = 0.94, FILM_SLIM = 0.98, FILM_HEAD = 1.3, EDGE_FILM = 'rgba(30,22,34,.2)';
   const STYLES = ['normal', 'chibi', 'formal', 'anime', 'film'];
+  // Local 2.5D proportions. The head transform is shared by hair, face, hats
+  // and AI layers. The body frame carries clothing, hands and seated poses.
+  const DESIGNS_25 = {
+    mochi: { width: 2.06, height: 1.21, head: 2.24, lift: 13 },
+    ink:   { width: 1.48, height: 1.57, head: 1.14, lift: 0 },
+    block: { width: 2.12, height: 1.3, head: 2.04, lift: 10 },
+  };
+  const design25 = id => Object.hasOwn(DESIGNS_25, id) ? DESIGNS_25[id] : null;
+  const designScale25 = figure => figure ? 1 : 0.62;
+  let localDesign25 = 'original';
   // robot form (Office.setRobot, "แปลงร่าง"): the same body and poses in ARC-7 armour (design canvas "ตัวละครหุ่นยนต์"), any style;
   // the person's colour becomes the light: the eyes, the core in the chest, the forearms and shins. Switching plays MORPH_DUR seconds
   // of light per person (drawMorph), the form changing half way
@@ -436,14 +446,17 @@
     if (h) drawHood(c, h, front, 'over', fillS, edge, photo, split ? 'upper' : 'all');
   }
   function drawPerson(c, px, py, look, dir, pose, t, o = {}) {
-    const front = dir === 'S' || dir === 'E';
+    const front = dir === 'S' || dir === 'E' || o.deskProfile;
     const flip = dir === 'S' || dir === 'W';
+    const design = o.design;
+    const block = design === DESIGNS_25.block, mochi = design === DESIGNS_25.mochi;
     const formal = CHAR_STYLE === 'formal' && !o.robe;
     const robot = !o.robe && (o.robot ?? ROBOT);
     const suited = formal && !robot;      // formal proportions stay for a robot, the suit does not
-    const anime = CHAR_STYLE === 'anime' && !o.robe, film = CHAR_STYLE === 'film' && !o.robe && !robot;
+    const anime = design ? design === DESIGNS_25.ink : CHAR_STYLE === 'anime' && !o.robe;
+    const film = design ? mochi : CHAR_STYLE === 'film' && !o.robe && !robot;
     const kemono = anime && look.animal && ANIMAL[look.animal] ? look.animal : null;
-    if (formal && HATS.includes(look.acc)) look = { ...look, acc: 'none' };
+    if (!design && formal && HATS.includes(look.acc)) look = { ...look, acc: 'none' };
     const art = !robot && !o.robe && look.art && typeof look.art === 'object' ? look.art : null;
     const kit = art && art.kit && typeof art.kit === 'object' ? art.kit : null;
     const noHair = !!(art && (art.hideHair || kit && (kit.hood || kit.helmet))), noFace = !!(art && (art.hideFace || kit && kit.mask && kit.mask.style === 'full'));
@@ -475,26 +488,39 @@
     if (flip) c.scale(-1, 1);
     c.translate(0, bob);
     if (running) c.transform(1, 0, -0.16, 1, 0, 0);   // lean into the run (local +x is the way they face), pivoting at the feet
-    const chibi = CHAR_STYLE === 'chibi';
-    if (chibi) { if (pose === 'sit') c.translate(0, -5); c.scale(1, CHIBI_BODY); }
-    if (formal) c.scale(1, FORMAL_BODY);
-    if (anime) c.scale(ANIME_SLIM, ANIME_BODY);
-    if (film) c.scale(FILM_SLIM, FILM_BODY);
+    const chibi = !design && CHAR_STYLE === 'chibi';
+    if (design) {
+      // Keep the same footprint as the original small and Foundry actors.
+      const k = designScale25(o.figure);
+      c.scale(k * design.width, k * design.height);
+    } else if (chibi) { if (pose === 'sit') c.translate(0, -5); c.scale(1, CHIBI_BODY); }
+    else if (formal) c.scale(1, FORMAL_BODY);
+    else if (anime) c.scale(ANIME_SLIM, ANIME_BODY);
+    else if (film) c.scale(o.figure ? FIGURE_W : FILM_SLIM, o.figure ? FIGURE_H : FILM_BODY);
     // a costume (hood, cape, armour) makes the head read wider than the shoulders: a broader build under it, the head unchanged
     const bulk = kit && (kit.hood || kit.cape || kit.chest || kit.pads) ? KIT_BULK : 1;
     if (bulk !== 1) c.scale(bulk, 1);
     c.lineJoin = 'round'; c.lineCap = 'round';
-    const EG = film ? EDGE_FILM : anime ? EDGE_ANIME : formal ? EDGE_SOFT : EDGE;
-    const edge = (w = film ? 0.5 : anime ? 0.65 : 0.8) => { c.strokeStyle = EG; c.lineWidth = w; c.stroke(); };
+    const EG = design ? (block ? '#241f3b' : mochi ? '#442436' : '#35202d') : o.figure ? (o.pixel ? '#361c35' : 'rgba(48,22,31,.48)') : film ? EDGE_FILM : anime ? EDGE_ANIME : formal ? EDGE_SOFT : EDGE;
+    const edge = (w = mochi ? 0.95 : film ? 0.5 : anime ? 0.65 : 0.8) => { c.strokeStyle = EG; c.lineWidth = w; c.stroke(); };
     const fillS = (col) => { c.fillStyle = col; c.fill(); edge(); };
     // a limb: a soft edge, then the colour on top, along a polyline
     const limb = (pts, w, col) => {
+      if (block) { c.save(); c.lineCap = 'square'; c.lineJoin = 'bevel'; }
       const path = () => { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); };
       path(); c.strokeStyle = EG; c.lineWidth = w + (film ? 0.7 : 1.3); c.stroke();
       path(); c.strokeStyle = col; c.lineWidth = w; c.stroke();
+      if (block) { c.translate(-w * 0.28, 0); path(); c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = w * 0.28; c.stroke(); c.restore(); }
       if (film) { c.save(); c.translate(-w * 0.17, -0.1); path(); c.strokeStyle = 'rgba(255,255,255,.15)'; c.lineWidth = w * 0.3; c.stroke(); c.restore(); }   // a tube of cloth: lit along one side
     };
     const shoeAt = (x, y, up = 0) => {
+      if ((mochi || block) && !kit?.boots) {
+        const base = y - up + 1.6;
+        rr(c, x - 3.6, base - 5.5, 7.2, 5.5, block ? 0.4 : 2); fillS(shoe);
+        c.fillStyle = '#fff3da'; c.fillRect(x - 3, base - 1.5, 6, 1);
+        c.fillStyle = shirt; c.fillRect(x - 2.3, base - 4.8, 3.4, 1.9);
+        return;
+      }
       c.beginPath(); c.ellipse(x, y - up, 3.2, 1.6, 0, 0, Math.PI * 2); fillS(shoe);
       c.fillStyle = shoeKind === 'sneaker' ? 'rgba(0,0,0,.14)' : 'rgba(0,0,0,.3)'; c.fillRect(x - 2.9, y - up + 0.5, 5.8, 0.8);   // sole
       if (suited) { c.beginPath(); c.ellipse(x + 0.6, y - up - 0.6, 1.3, 0.45, -0.15, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.28)'; c.fill(); }   // polished leather
@@ -502,7 +528,14 @@
     // a leg: hip, knee, foot; a robot's shin is darker metal with a plate, a knee cap and a light
     const along = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
     const leg = (pts, w, col) => {
+      if (design) w += anime ? 1.4 : 0.85;
       limb(pts, w, col);
+      if ((mochi || block) && !kit?.boots && !seated) {
+        const [, knee, foot] = pts;
+        const [x, y] = along(knee, foot, 0.64);
+        c.save(); c.translate(x, y); c.rotate(Math.atan2(knee[0] - foot[0], foot[1] - knee[1]));
+        c.fillStyle = shade(col, 0.18); c.fillRect(-w / 2, -1.2, w, 2.4); c.restore();
+      }
       if (kit && kit.boots) { const [, k, f] = pts; limb([along(k, f, 0.4), f], w + 0.5, col === pantsDk ? shade(kit.boots.color, -0.22) : kit.boots.color); }
       if (!robot) return;
       const [, k, f] = pts, dk = col === pantsDk;
@@ -616,9 +649,18 @@
     // into the head's frame (head units) from the body's, for every style
     const headAt = (hy) => {
       if (bulk !== 1) c.scale(1 / bulk, 1);
-      if (chibi) { c.scale(1, 1 / CHIBI_BODY); c.translate(0, hy * CHIBI_BODY - 8.5); c.scale(HEAD_K * CHIBI_HEAD, HEAD_K * CHIBI_HEAD * 1.04); }
+      if (design) {
+        c.translate(0, hy - design.lift / design.height);
+        c.scale(design.head / design.width, design.head / design.height);
+      }
+      else if (chibi) { c.scale(1, 1 / CHIBI_BODY); c.translate(0, hy * CHIBI_BODY - 8.5); c.scale(HEAD_K * CHIBI_HEAD, HEAD_K * CHIBI_HEAD * 1.04); }
       else if (formal) { c.scale(1, 1 / FORMAL_BODY); c.translate(0, hy * FORMAL_BODY + 0.8); c.scale(HEAD_K * FORMAL_HEAD, HEAD_K * FORMAL_HEAD * 1.08); }
       else if (anime) { c.scale(1 / ANIME_SLIM, 1 / ANIME_BODY); c.translate(0, hy * ANIME_BODY + 0.6); c.scale(HEAD_K * ANIME_HEAD, HEAD_K * ANIME_HEAD * 1.06); }
+      else if (o.figure) {
+        // Wider silhouette with the neck and feet still anchored at the seat.
+        c.scale(1 / FIGURE_W, 1 / FIGURE_H); c.translate(0, hy * FIGURE_H - 9);
+        c.scale(2.04, 1.96);
+      }
       else if (film) { c.scale(1 / FILM_SLIM, 1 / FILM_BODY); c.translate(0, hy * FILM_BODY - 1.7); c.scale(HEAD_K * FILM_HEAD, HEAD_K * FILM_HEAD * 1.02); }
       else { c.translate(0, hy); c.scale(HEAD_K, HEAD_K * 1.08); }
     };
@@ -668,7 +710,7 @@
       for (const side of [-1, 1]) {
         const sw = swing * side * 3.4;
         const up = walking && Math.sin(phase) * side > 0 ? 1.4 : 0;
-        const x = side * 2.5;
+        const x = side * (design ? 3.05 : 2.5);
         leg([[x, W + 1], [x + sw * 0.45, -13], [x + sw, -2.6 - up]], 4.1, side < 0 ? pantsDk : pants);
         shoeAt(x + sw + (front ? 1.1 : -0.5), -1.3, up);
       }
@@ -699,6 +741,11 @@
       }
       if (seated) { e = [side * 7.4, T + 11.5]; h = [side * 2.2 + 5.5, W + 2.6]; }     // hands rest on the lap
       if (o.typing || o.reach) { e = [side * 8.6, T + 12]; h = [side * 3.4 + 4, T + 8.6 + typing]; }
+      if (o.deskProfile) {
+        s[0] = behind ? 5 : -4;
+        e = [behind ? 10 : -1, T + 13];
+        h = [behind ? 15 : 10, T + (behind ? 9 : 13) + typing];
+      }
       if (o.wave && side === 1) { e = [11.5, T - 2]; h = [12.6, T - 11 + Math.sin(t * 12) * 1.6]; }
       if (o.tuck && side === 1 && !seated) { e = [8.3, T + 10.2]; h = [9.3, T + 19.4]; }   // holding the laptop at the side: no swing, no pump
       const sleeve = behind ? topDk : top;
@@ -714,10 +761,11 @@
         c.beginPath(); c.ellipse(side * 6.6 - 0.8, T + 0.6, 2.4, 1.4, side * 0.25, Math.PI, Math.PI * 2); c.fillStyle = behind ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.35)'; c.fill();
         return;
       }
-      limb([s, e, h], 2.8, behind ? skinDk : skin);                       // the bare arm underneath
+      const plump = design ? !anime : o.figure;
+      limb([s, e, h], plump ? 3.8 : 2.8, behind ? skinDk : skin);                       // the bare arm underneath
       // short sleeves stop above the elbow, rolled-up shirt sleeves at it, the rest reach the wrist
       const cuff = outfit === 'tee' ? along(s, e, 0.5) : outfit === 'shirt' ? along(s, e, 1) : along(e, h, 0.82);
-      limb(outfit === 'tee' || outfit === 'shirt' ? [s, cuff] : [s, e, cuff], 3.6, sleeve);
+      limb(outfit === 'tee' || outfit === 'shirt' ? [s, cuff] : [s, e, cuff], plump ? 5.1 : 3.6, sleeve);
       if (longSleeve && outfit !== 'shirt') {
         const k0 = along(e, h, 0.72);
         c.strokeStyle = outfit === 'blazer' || outfit === 'suit' ? '#f1f1ef' : shade(sleeve, -0.22); c.lineWidth = 3.6;
@@ -725,7 +773,7 @@
       }
       const glove = kit && kit.gloves ? (behind ? shade(kit.gloves.color, -0.2) : kit.gloves.color) : null;
       if (glove) limb([along(e, h, 0.55), h], 3.4, glove);
-      c.beginPath(); c.ellipse(h[0], h[1] + 0.4, 1.4, 1.8, 0, 0, Math.PI * 2); fillS(glove || (behind ? skinDk : skin));
+      c.beginPath(); c.ellipse(h[0], h[1] + 0.4, plump ? 2.2 : 1.4, plump ? 2.2 : 1.8, 0, 0, Math.PI * 2); fillS(glove || (behind ? skinDk : skin));
       if (extra === 'watch' && !behind) {
         const w = along(e, h, 0.84);
         c.beginPath(); c.arc(w[0], w[1], 1.35, 0, Math.PI * 2); c.fillStyle = '#25272f'; c.fill();
@@ -741,6 +789,7 @@
     rr(c, -1.8, T - 4.6, 3.6, 5.6, 1.2); fillS(robot ? RB.dark : skinDk);
     // torso: square shoulders narrowing a little to the waist
     const torso = () => {
+      if (block) { rr(c, -7.4, T, 14.8, W - T + 1, 0.8); return; }
       c.beginPath();
       c.moveTo(-7.4, T + 3);
       c.quadraticCurveTo(-7.6, T, -4.6, T - 0.2);
@@ -771,6 +820,22 @@
       if (film) { const v = c.createLinearGradient(0, T, 0, W + 1); v.addColorStop(0, 'rgba(255,255,255,.1)'); v.addColorStop(0.45, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(20,10,30,.22)'); c.fillStyle = v; c.fillRect(-8, T - 1, 16, W - T + 3); }
     }
     c.restore();
+    if (design && front && !art && !suited && neckwear === 'none') {
+      if (mochi) {
+        // A little embroidered daisy, below the collar and clear of the strap.
+        c.fillStyle = '#fff8e6';
+        for (let i = 0; i < 5; i++) {
+          const a = i * Math.PI * 0.4;
+          c.beginPath(); c.arc(-2.8 + Math.cos(a) * 1.25, T + 8 + Math.sin(a) * 1.7, 0.92, 0, Math.PI * 2); c.fill();
+        }
+        c.fillStyle = '#e3872d'; c.beginPath(); c.arc(-2.8, T + 8, 0.89, 0, Math.PI * 2); c.fill();
+      } else if (block) {
+        for (const x of [-5, 1.7]) {
+          rr(c, x, T + 9, 3.6, 5.4, 0.4); fillS(top);
+          c.fillStyle = topDk; c.fillRect(x, T + 10, 3.6, 1.1);
+        }
+      }
+    }
     if (outfit === 'hoodie' && !front) { rr(c, -5, T - 1.6, 10, 6, 3); fillS(shade(shirt, -0.12)); }
     if (!robot && (!suited || neckwear === 'necklace')) drawNeckwear(c, neckwear, outfit, front, T, accent, fillS);
     if (kit) kitBody();
@@ -867,6 +932,7 @@
     // skull and jaw: the chin turns with the face toward the camera side
     const chin = front ? 4.6 : 0;
     const head = () => {
+      if (block) { rr(c, -11.9, -11.2, 23.8, 22.6, 3.1); return; }
       c.beginPath();
       if (film) { c.moveTo(-0.5, -11.8); c.bezierCurveTo(7, -12, 12.3, -7.4, 12.1, -0.8); c.bezierCurveTo(11.9, 5.4, 8.8 + chin * 0.25, 10.2, chin + 2.3, 11.5); c.quadraticCurveTo(chin, 12.3, chin - 2.7, 11.6); c.bezierCurveTo(-6.6 + chin * 0.3, 10.7, -12.1, 5.8, -12.1, -0.6); c.bezierCurveTo(-12.1, -7.6, -7, -11.6, -0.5, -11.8); c.closePath(); return; }
       c.moveTo(-0.5, -11.6);
@@ -893,7 +959,7 @@
     c.restore();
 
     if (noFace) { /* a mask the AI drew covers the face */ }
-    else if (front && film) { /* the features go on after the hair, so a fringe or a bob never hides an eye */ }
+    else if (front && (film || block)) { /* the features go on after the hair, so a fringe or a bob never hides an eye */ }
     else if (front && anime) drawAnimeFace(c, iris || mix(look.shirt, '#5a3426', 0.45), skin, hairDk, femLook(look), t, o);
     else if (front && chibi) {
       const blink = !REDUCED && (Math.floor(t * 10 + (o.seed || 0)) % 37 === 0);
@@ -943,21 +1009,149 @@
       for (const [x, y] of [[1.4, 3.1], [2.5, 3.9], [3.5, 2.9], [8.6, 3.3], [9.6, 2.7], [10.2, 3.8]]) { c.beginPath(); c.arc(x, y, 0.42, 0, Math.PI * 2); c.fill(); }
     }
     const fillHair = film ? (col) => { const g = c.createLinearGradient(-4, -14, 3, 12); g.addColorStop(0, mix(col, hairHi, 0.55)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.2)); c.fillStyle = g; c.fill(); edge(0.4); } : fillS;
-    if (!noHair) drawHair(c, look, front, 0, hair, hairDk, hairHi, fillHair);
-    if (film) { if (!noHair) drawFilmHair(c, look, front, hair, hairHi); if (front && !noFace) drawFilmFace(c, iris || mix(look.shirt, '#5b3a26', 0.62), skin, hairDk, femLook(look), t, o); }
-    if (anime && !noHair) drawAnimeHair(c, look, front, hair, hairHi, fillS);
+    // Tuck a high bun under a fitted hat without changing the saved hairstyle.
+    const hairLook = design && look.hairStyle === 'bun' && (HATS.includes(look.acc) || ['beret', 'fedora'].includes(look.acc))
+      ? { ...look, hairStyle: 'side' } : look;
+    if (!noHair) drawHair(c, hairLook, front, 0, hair, hairDk, hairHi, mochi ? fillS : fillHair);
+    if (design) {
+      if (!noHair && mochi) drawMochiHair(c, hairLook, front, hair, hairDk, fillS);
+      if (!noHair && block) drawBlockLocks(c, hairLook, front, hair, hairDk, hairHi, fillS);
+      if (front && !noFace && !anime) drawSpriteFace(c, block, iris, hairDk, t, o);
+    } else if (o.figure) {
+      drawFigureHair(c, look, hair, front);
+      if (front) drawFigureFace(c, iris || '#442433', hairDk, t, o);
+    } else if (film) { if (!noHair) drawFilmHair(c, look, front, hair, hairHi); if (front && !noFace) drawFilmFace(c, iris || mix(look.shirt, '#5b3a26', 0.62), skin, hairDk, femLook(look), t, o); }
+    if (anime && !noHair) drawAnimeHair(c, hairLook, front, hair, hairHi, fillS);
     if (kemono) drawKemonoEars(c, kemono, look.skin, fillS);
     if (extra === 'earrings') { c.beginPath(); c.arc(front ? -9.9 : 9.9, 4.4, 1.15, 0, Math.PI * 2); fillS('#d8b25a'); }
     if (noFace) { /* no glasses over a mask */ }
     else if (film && front && ['glasses', 'round', 'half'].includes(eyewear)) drawFilmGlasses(c, eyewear);
     else if (film && front) { c.save(); c.translate(5.4, -0.4); c.scale(1.2, 1.2); c.translate(-5.4, 0); drawEyewear(c, eyewear, front); c.restore(); }
     else drawEyewear(c, eyewear, front);
-    drawAccessory(c, look, front, 0, shirt, fillS, edge, accent);
+    if (!design || !(kit?.helmet || kit?.hood)) drawAccessory(c, look, front, 0, shirt, fillS, edge, accent, mochi);
     if (art) { if (!front) drawArt(c, art.headBack, front); if (kit) drawKitHead(c, kit, front, 'over', fillS, edge, head, false, splitHood); drawArt(c, art.head, front); }
     c.restore();
     c.restore();
   }
 
+  // The office figures share the existing wardrobe, poses and blink clock.
+  // Custom costumes, pets and photos retain their own authored proportions.
+  const FIGURE_W = 1.86, FIGURE_H = 1.32;
+  function actorDesign25(a) {
+    if (localDesign25 === 'original' || Office.in3d() || !(a.agent || a.isPlayer) || ROBOT || a.morph || a.lying?.()) return null;
+    // Photos and animal heads have their own silhouettes. AI kits, including
+    // helmets and masks, use the same body/head transforms as human avatars.
+    return a.look && !a.look.photo && !a.look.animal ? design25(localDesign25) : null;
+  }
+  function drawMochiHair(c, look, front, hair, dark, fillS) {
+    if (['bald', 'buzz'].includes(look.hairStyle) || HATS.includes(look.acc)) return;
+    const shine = mix(hair, '#ffd19f', 0.29);
+    const lock = (x, y, w, h, angle) => {
+      c.beginPath(); c.ellipse(x, y, w, h, angle, 0, Math.PI * 2); fillS(hair);
+      c.strokeStyle = shine; c.lineWidth = 1.1;
+      c.beginPath(); c.ellipse(x, y, w * 0.75, h * 0.62, angle, 3.65, 4.96); c.stroke();
+    };
+    if (look.hairStyle === 'bun') {
+      lock(-5.6, -15.5, 6.9, 6.3, -0.4);
+      c.strokeStyle = '#ffba43'; c.lineWidth = 2.1;
+      c.beginPath(); c.arc(-4.2, -7.5, 6.4, 3.54, 5.2); c.stroke();
+    }
+    if (!front || !['long', 'bun', 'ponytail', 'side'].includes(look.hairStyle)) return;
+    c.strokeStyle = dark; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-7, -4); c.quadraticCurveTo(-10, 3, -6, 6); c.stroke();
+    lock(8.3, -9.1, 6.1, 3.55, 0.78);
+    lock(-4.1, -8.7, 9.65, 4.05, -0.56);
+  }
+  function drawBlockLocks(c, look, front, hair, dark, light, fillS) {
+    if (['bald', 'buzz'].includes(look.hairStyle) || HATS.includes(look.acc)) return;
+    const tile = (x, y, w, h, color) => {
+      rr(c, x, y, w, h, 0.65); fillS(color);
+      c.fillStyle = light; c.fillRect(x + 0.5, y + 0.5, w - 1, 1.3);
+    };
+    if (look.hairStyle === 'bun') {
+      tile(-10, -20, 11, 9, hair);
+      tile(-8, -15, 10, 3, '#ffbd40');
+    }
+    tile(-12, -10, 6, front ? 11 : 16, dark);
+    tile(-9, -14, 10, 9, hair);
+    tile(0, -13, 9, 7.5, hair);
+    tile(8, -10, 4.5, 6, dark);
+    if (front) tile(-7, -8, 6, 6, hair);
+  }
+  function drawSpriteFace(c, square, iris, brow, t, o) {
+    const blink = !REDUCED && Math.floor(t * 10 + (o.seed || 0)) % 37 === 0;
+    const ink = '#301927';
+    c.save();
+    for (const x of [1.9, 8.8]) {
+      const w = x < 5 ? 1.65 : 1.85;
+      c.strokeStyle = brow; c.lineWidth = 0.9;
+      c.beginPath(); c.moveTo(x - w, -3.7); c.quadraticCurveTo(x, square ? -3.7 : -5, x + w, -4); c.stroke();
+      c.fillStyle = ink;
+      if (blink) c.fillRect(x - w, 0.7, w * 2, 1);
+      else if (square) {
+        c.fillRect(x - 1.4, -1.8, 2.8, 5);
+        c.fillStyle = iris || '#653f32'; c.fillRect(x - 1.4, 1.9, 2.8, 1.3);
+      } else {
+        c.beginPath(); c.ellipse(x, 0.45, w, 2.75, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = iris || '#975632'; c.beginPath(); c.ellipse(x, 1.85, w * 0.72, 0.95, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fffbe5'; c.beginPath(); c.arc(x - 0.46, -0.94, 0.76, 0, Math.PI * 2); c.fill();
+      }
+      c.fillStyle = 'rgba(236,83,74,.42)';
+      const cx = x < 5 ? -1.2 : 10;
+      if (square) c.fillRect(cx - 1.45, 4, 2.9, 1.7);
+      else { c.beginPath(); c.ellipse(cx, 4.2, 1.95, 1.15, 0, 0, Math.PI * 2); c.fill(); }
+    }
+    c.strokeStyle = ink; c.lineWidth = 0.9; c.beginPath();
+    c.moveTo(3.4, 6); c.quadraticCurveTo(5.5, 8.3, 7.6, 5.9); c.stroke();
+    if (o.talking && Math.sin(t * 14) > 0) { c.fillStyle = '#a64448'; c.fill(); }
+    c.restore();
+  }
+  function officeFigure(a) {
+    if (!foundryActors() || CHAR_STYLE !== 'film' || !(a.agent || a.isPlayer) || ROBOT || a.morph) return false;
+    const l = a.look;
+    return !!l && !l.animal && !l.photo && !l.art && !(a.lying && a.lying());
+  }
+  function drawFigureHair(c, look, hair, front) {
+    const style = look.hairStyle;
+    if (['bald', 'buzz'].includes(style) || HATS.includes(look.acc)) return;
+    const lock = (x, y, w, h, angle) => {
+      c.save(); c.translate(x, y); c.rotate(angle);
+      const g = c.createLinearGradient(0, -h, 0, h);
+      g.addColorStop(0, mix(hair, '#ffbb88', 0.32)); g.addColorStop(0.5, hair); g.addColorStop(1, shade(hair, -0.34));
+      c.beginPath(); c.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
+      c.fillStyle = g; c.fill(); c.restore();
+    };
+    if (style === 'bun') {
+      lock(-5.2, -15.4, 6.7, 6.2, -0.3);
+      c.strokeStyle = '#ffbc39'; c.lineWidth = 1.6; c.beginPath();
+      c.arc(-4, -7.2, 6.3, 3.65, 5.18); c.stroke();
+    }
+    if (front && style === 'long') {
+      lock(-11.2, 7, 4.3, 11.4, 0.04); lock(-9, 12, 3.2, 7, -0.3);
+    }
+    if (front && ['long', 'bun', 'slick'].includes(style)) {
+      lock(-5.3, -8.4, 8.9, 4.6, -0.56);
+      lock(7.8, -9.4, 6.8, 3.5, 0.75);
+    }
+  }
+  function drawFigureFace(c, iris, brow, t, o) {
+    const blink = !REDUCED && Math.floor(t * 10 + (o.seed || 0)) % 37 === 0;
+    c.save(); c.lineCap = 'round';
+    for (const x of [1.1, 9.1]) {
+      const r = x < 5 ? 2.1 : 1.72;
+      c.lineWidth = 1.1; c.strokeStyle = brow;
+      c.beginPath(); c.moveTo(x - r, -3.8); c.quadraticCurveTo(x, -5.6, x + r, -4); c.stroke();
+      if (blink) { c.beginPath(); c.moveTo(x - r, 1); c.lineTo(x + r, 1); c.stroke(); continue; }
+      const g = c.createLinearGradient(0, -2, 0, 4);
+      g.addColorStop(0, '#170f23'); g.addColorStop(0.6, '#241424'); g.addColorStop(1, mix(iris, '#fba85c', 0.32));
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, 0.5, r, 3.1, 0, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = '#fff9ec'; c.beginPath(); c.arc(x - 0.5, -1, 0.78, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = 'rgba(237,87,75,.34)'; c.beginPath(); c.ellipse(x - 1.3, 4.3, 2.1, 0.96, 0, 0, 2 * Math.PI); c.fill();
+    }
+    c.strokeStyle = '#70322f'; c.beginPath(); c.moveTo(3.2, 6.2); c.quadraticCurveTo(5.4, 8.6, 7.7, 6.1); c.stroke();
+    if (o.talking && Math.sin(t * 14) > 0) { c.fillStyle = '#a64448'; c.fill(); }
+    c.restore();
+  }
   // the animated-film face (head frame, 3/4 view looking toward +x): round glossy eyes under real lids, soft brows, a small lit nose
   function drawFilmFace(c, ic, skin, hairDk, fem, t, o) {
     const blink = !REDUCED && (Math.floor(t * 10 + (o.seed || 0)) % 37 === 0), lash = mix(hairDk, '#17100e', 0.65), lid = shade(skin, -0.05), ey = -0.3;
@@ -1563,7 +1757,7 @@
   }
 
   // headwear and things in the ears (glasses moved to drawEyewear; an old look's acc 'glasses' is drawn there)
-  function drawAccessory(c, look, front, hy, shirt, fillS, stroke, accent = '#7a2836') {
+  function drawAccessory(c, look, front, hy, shirt, fillS, stroke, accent = '#7a2836', mochi = false) {
     const acc = look.acc || 'none';
     if (acc === 'earbuds') {
       const ex = front ? -9.9 : 9.9;
@@ -1604,9 +1798,14 @@
     if (acc === 'headphones') {
       c.strokeStyle = INK; c.lineWidth = 3.6;
       c.beginPath(); c.arc(0, hy, 13, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
-      c.strokeStyle = '#2e3146'; c.lineWidth = 2.2;
+      c.strokeStyle = mochi ? '#ffb932' : '#2e3146'; c.lineWidth = 2.2;
       c.beginPath(); c.arc(0, hy, 13, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
       c.beginPath(); c.ellipse(front ? -10.5 : 10.5, hy + 1, 3.4, 4.8, 0, 0, Math.PI * 2); fillS('#3a3f4e');
+      if (mochi) {
+        const x = front ? -11.2 : 11.2;
+        c.beginPath(); c.ellipse(x, hy + 1, 3.1, 3.95, 0, 0, Math.PI * 2); fillS('#ffbd40');
+        c.fillStyle = '#523039'; c.beginPath(); c.arc(x, hy + 1, 1.1, 0, Math.PI * 2); c.fill();
+      }
     }
     if (acc === 'cap') {
       const cc = shade(shirt, -0.3);
@@ -3851,7 +4050,7 @@
       try { v = JSON.parse(localStorage.getItem('ao.pos') || 'null'); } catch { v = null; }
       if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return;
       const p = this.player;
-      if (v.scene === 'village') this.setScene('village', { x: v.x, y: v.y, dir: v.dir });
+      if (v.scene === 'village') { if (!this.villageOn) return; this.setScene('village', { x: v.x, y: v.y, dir: v.dir }); }
       const w = this.world, tx = Math.floor(v.x), ty = Math.floor(v.y);
       const seat = v.sit && w.playerSeats.find((st) => Math.hypot(st.x - v.x, st.y - v.y) < 0.15 && this.seatFree(st));
       // the room may have changed since (a piece of furniture there now, fewer rooms): the nearest free tile
@@ -3959,9 +4158,13 @@
     },
     /* ---------- the village: ride the lift down, home across the street ---------- */
     scene: 'office',
+    // the village (floor G) is closed for now (user, 18 Dec 2026): no way down, and a saved spot there starts you in the office.
+    // Set true to open it again: the lift list, the Dock and Ctrl+K follow this flag
+    villageOn: false,
     // the lift doors close, the world swaps behind them, they open on the other floor
     goScene(next) {
       if (this.liftBusy || next === this.scene || !this.world || !this.player) return;
+      if (next === 'village' && !this.villageOn) return;
       this.liftBusy = true;
       const fx = this.liftFx;
       fx.querySelector('b').textContent = next === 'village' ? '▼  G · หมู่บ้าน' : `▲  ${this.floor ? `ชั้น ${this.floor} · ` : ''}${this.floorName || this.officeName || 'ออฟฟิศ'}`;
@@ -4348,7 +4551,8 @@
       out.width = W; out.height = H;
       const c = out.getContext('2d');
       c.drawImage(this.bg, 0, 0, W, H);
-      c.drawImage(this.canvas, 0, 0);
+      c.save(); c.filter = this.canvas.style.filter || 'none';
+      c.drawImage(this.canvas, 0, 0); c.restore();
       c.drawImage(this.dark, 0, 0, W, H);
       const g = this.grade && getComputedStyle(this.grade);
       if (g) {
@@ -4560,7 +4764,7 @@
       if (!this.canvas) return Promise.resolve(false);
       if (this.viewMode === '2.5d') { if (this.v3) this.v3.leave(opts.instant); this.wake(); return Promise.resolve(true); }
       if (!this.v3Loading) {
-        const K = { HX, HY, ZU, P, WALL_H, GLASS_H, SLAB, TOWER_DEEP, OBJ_BOX, objRect, elAt: (x, y) => { EL_WORLD = this.world; return elAt(x, y); }, bind: () => { EL_WORLD = this.world; },
+        const K = { HX, HY, ZU, P, WALL_H, GLASS_H, SLAB, TOWER_DEEP, OBJ_BOX, objRect, withOfficeFinish, elAt: (x, y) => { EL_WORLD = this.world; return elAt(x, y); }, bind: () => { EL_WORLD = this.world; },
           record: (fn) => { const rec = (REC_3D = []); try { fn(); } finally { REC_3D = null; } return rec; },
           drawObject: (c, ob, ctx) => { EL_WORLD = this.world; drawObject(c, ob, ctx); } };
         this.v3Loading = import('/office3d.js').then((m) => (this.v3 = m.createView3D(this, K)));
@@ -4581,15 +4785,24 @@
       const r = this.canvas.getBoundingClientRect();
       return [((e.clientX - r.left) * this.dpr - this.tx) / this.scale, ((e.clientY - r.top) * this.dpr - this.ty) / this.scale];
     },
+    // Screen-space silhouette, relative to the feet in unscaled sprite units.
+    figureHit(ch, dx, dy) {
+      const head = ch.sit ? 73 : 88;
+      return (dx / 33) ** 2 + ((dy + head) / 36) ** 2 < 1 ||
+        (Math.abs(dx) < 22 && dy > -head && dy < 6);
+    },
     hitTest(e) {
       if (!this.view) return null;
-      const [wx, wy] = this.toWorldPx(e);
+      const hit = this.toWorldPx(e);
+      if (hit.agentId != null) return hit.agentId;
+      const [wx, wy] = hit;
       let best = null, bd = 1e9;
       for (const ch of this.chars.values()) {
         if (ch.away) continue;
         const [px, py] = PE(ch.x, ch.y);
-        if (wx > px - 15 && wx < px + 15 && wy > py - 76 && wy < py + 6) {
-          const d = Math.abs(wy - (py - 26));
+        const figure = officeFigure(ch);
+        if (figure ? this.figureHit(ch, wx - px, wy - py) : Math.abs(wx - px) < 15 && wy > py - 76 && wy < py + 6) {
+          const d = figure ? Math.hypot(wx - px, wy - py + (ch.sit ? 73 : 88)) : Math.abs(wy - (py - 26));
           if (d < bd) { bd = d; best = ch; }
         }
       }
@@ -4779,11 +4992,11 @@
       this.view = this.viewCenter();
       this.tx = Math.round(this.canvas.width / 2 - this.view.x * this.scale);
       this.ty = Math.round(this.canvas.height / 2 - this.view.y * this.scale - ((this.inset || 0) * this.dpr) / 2);
-      this.renderBg();
       const v3 = this.v3;
       if (v3) v3.pump();            // builds the 3D scene a few ms per frame while it is being made (nothing otherwise)
-      if (v3 && v3.on) v3.frame();
-      else { this.renderWorld(); this.renderNight(); }
+      this.renderBg();
+      if (v3 && v3.on) withOfficeFinish(v3.finish, () => v3.frame());
+      else withOfficeFinish(this.office25, () => { this.renderWorld(); this.renderNight(); });
       const u = this.uctx;
       u.setTransform(1, 0, 0, 1, 0, 0);
       u.clearRect(0, 0, this.ui.width, this.ui.height);
@@ -4851,7 +5064,7 @@
       return true;
     },
     // what the cached picture depends on (the sun shafts are baked in)
-    cacheSig() { return `${this.worldVer}|${LOOK_ID}|${Math.round(this.day.h * 12)}|${this.weather}|${this.lightsOff ? 1 : 0}|${this.q.fx ? 1 : 0}`; },
+    cacheSig() { return `${this.worldVer}|${surfaceKey()}|${Math.round(this.day.h * 12)}|${this.weather}|${this.lightsOff ? 1 : 0}|${this.q.fx ? 1 : 0}`; },
     // the floor and everything flat on it, the outer walls, the building below: drawn once (2.5D cache, 3D floor texture)
     paintBase(bc, bare) {
       EL_WORLD = this.world;
@@ -4864,6 +5077,7 @@
         drawSlab(bc, this.world);
         drawOuterWalls(bc, this.world, this.day, 0);
         drawFloor(bc, this.world, this.day);
+        if (foundry()) paintFoundryLights(bc, this.world, !this.lightsOff);
       }
       const onLevel = (o, fn) => { const tt = this.world.tiles[o.y] && this.world.tiles[o.y][o.x], e = (tt && tt.el) || 0; if (!e) return fn(); bc.save(); bc.translate(0, -e * ZU); fn(); bc.restore(); };
       for (const o of this.world.objects) if (o.flat) onLevel(o, () => drawObject(bc, o, ctx));
@@ -4883,11 +5097,10 @@
     },
 
     // world rect -> device pixel aligned world rect
-    snap(r) {
-      const s = this.scale;
-      const x0 = Math.floor(r.x * s + this.tx) - 1, y0 = Math.floor(r.y * s + this.ty) - 1;
-      const x1 = Math.ceil((r.x + r.w) * s + this.tx) + 1, y1 = Math.ceil((r.y + r.h) * s + this.ty) + 1;
-      return { x: (x0 - this.tx) / s, y: (y0 - this.ty) / s, w: (x1 - x0) / s, h: (y1 - y0) / s };
+    snap(r, s, tx, ty) {
+      const x0 = Math.floor(r.x * s + tx) - 1, y0 = Math.floor(r.y * s + ty) - 1;
+      const x1 = Math.ceil((r.x + r.w) * s + tx) + 1, y1 = Math.ceil((r.y + r.h) * s + ty) + 1;
+      return { x: (x0 - tx) / s, y: (y0 - ty) / s, w: (x1 - x0) / s, h: (y1 - y0) / s };
     },
 
     renderWorld() {
@@ -4918,8 +5131,25 @@
 
       const items = this.collectItems(ctx, false);
       // Camera only slid (same zoom, same cache)? Shift the pixels we already have and redraw the edges.
-      const frameSig = `${s},${this.canvas.width},${this.canvas.height},${cache.ver}`;
-      return this.renderWorldRest(c, s, cache, ctx, rebuilt, items, frameSig);
+      // Keep the HUD, hit coordinates and Three.js texture cache at native
+      // resolution. Only the 2.5D world paints on the coarser sprite grid.
+      const step = foundry() ? Math.max(1, Math.min(Math.round(s * 3.1), Math.round(2 * this.dpr))) : 1;
+      const finish = foundry() ? 'saturate(1.32) contrast(1.12)' : '';
+      if (this.canvas.style.filter !== finish) this.canvas.style.filter = finish;
+      const frameSig = `${s},${CW},${CH},${cache.ver},${step},${localDesign25}`;
+      if (step === 1) {
+        this.spriteLayer = null;
+        return this.renderWorldRest(c, s, cache, ctx, rebuilt, items, frameSig, this.tx, this.ty);
+      }
+      const layer = this.spriteLayer || (this.spriteLayer = document.createElement('canvas'));
+      const w = Math.ceil(CW / step), h = Math.ceil(CH / step);
+      if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
+      const changed = this.renderWorldRest(layer.getContext('2d'), s / step, cache, ctx, rebuilt, items, frameSig, Math.round(this.tx / step), Math.round(this.ty / step));
+      if (!changed) return;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = 'copy'; c.imageSmoothingEnabled = false;
+      c.drawImage(layer, 0, 0, w * step, h * step);
+      c.restore();
     },
     // people, animated furniture, cups, your laptop (and in 2.5D particles and the click marker), each with its depth key,
     // its rect in world px, a state that changes when it must be redrawn, and for 3D where it stands (at) or its object (o)
@@ -4933,10 +5163,17 @@
         const tx = clamp(Math.floor(a.x), 0, this.world.W - 1), ty = clamp(Math.floor(a.y), 0, this.world.H - 1);
         const [px, py] = PE(a.x, a.y);
         const wide = a.holdsCue() ? 18 : a.running && a.mode === 'walk' ? 12 : a.look && a.look.art ? 8 : 0;
-        const lift = a.look && a.look.art ? 8 : 0;   // a hood's tip, horns, a crest above the head   // a snooker cue, or a runner's lean and arms, reach past the body
-        const lie = a.lying && a.lying();
         const mor = a.morphAt && a.morphAt() >= 0;
-        items.push({ id: a.id, actor: true, at: [a.x, a.y, elAt(a.x, a.y)], key: key(tx, ty, 5 + (a.x + a.y - tx - ty) / 4), rect: lie ? { x: px - 56, y: py - 96, w: 112, h: 112 } : mor ? { x: px - 38, y: py - 104, w: 76, h: 116 } : { x: px - 20 - wide, y: py - 84 - lift, w: 40 + wide * 2, h: 96 + wide / 2 + lift }, state: a.stateKey(this.q), draw: (cc) => a.draw(cc) });
+        const figure = officeFigure(a);
+        const styled = actorDesign25(a);
+        const lift = figure ? 68 : styled ? 20 : a.look && a.look.art ? 8 : 0;
+        const halfWidth = (figure ? 46 : styled ? 28 : 20) + wide;
+        const lie = a.lying && a.lying();
+        const rect = lie ? { x: px - 56, y: py - 96, w: 112, h: 112 }
+          : mor ? { x: px - 38, y: py - 104, w: 76, h: 116 }
+          : { x: px - halfWidth, y: py - 84 - lift, w: halfWidth * 2, h: 96 + wide / 2 + lift };
+        items.push({ id: a.id, actor: true, figure: figure && a.agent ? a : null, at: [a.x, a.y, elAt(a.x, a.y)],
+          key: key(tx, ty, 5 + (a.x + a.y - tx - ty) / 4), rect, state: a.stateKey(this.q), draw: (cc) => a.draw(cc) });
       }
       this.world.dyns.forEach((d, i) => items.push({ id: 'd' + i, key: d.key, rect: d.rect, state: d.state(ctx), draw: d.draw, o: d.o, sliced: d.sliced, el: d.el }));
       for (const cp of this.scene === 'village' ? [] : this.cups || []) {
@@ -4963,26 +5200,26 @@
       return items;
     },
 
-    renderWorldRest(c, s, cache, ctx, rebuilt, items, frameSig) {
+    renderWorldRest(c, s, cache, ctx, rebuilt, items, frameSig, tx, ty) {
       const last = this.lastFrame;
       const dirty = [], strips = [], fullItems = [];
+      const W = c.canvas.width, H = c.canvas.height;
       let full = rebuilt || !last || last.sig !== frameSig;
-      if (!full && (last.tx !== this.tx || last.ty !== this.ty)) {
-        const dx = this.tx - last.tx, dy = this.ty - last.ty;
-        const W = this.canvas.width, H = this.canvas.height;
+      if (!full && (last.tx !== tx || last.ty !== ty)) {
+        const dx = tx - last.tx, dy = ty - last.ty;
         if (Math.abs(dx) >= W || Math.abs(dy) >= H) full = true;
         else {
           c.setTransform(1, 0, 0, 1, 0, 0);
           c.globalCompositeOperation = 'copy';
-          c.drawImage(this.canvas, dx, dy);
+          c.drawImage(c.canvas, dx, dy);
           c.globalCompositeOperation = 'source-over';
-          const strip = (x0, y0, x1, y1) => strips.push({ x: (x0 - this.tx) / s, y: (y0 - this.ty) / s, w: (x1 - x0) / s, h: (y1 - y0) / s });
+          const strip = (x0, y0, x1, y1) => strips.push({ x: (x0 - tx) / s, y: (y0 - ty) / s, w: (x1 - x0) / s, h: (y1 - y0) / s });
           if (dx > 0) strip(0, 0, dx + 2, H); else if (dx < 0) strip(W + dx - 2, 0, W, H);
           if (dy > 0) strip(0, 0, W, dy + 2); else if (dy < 0) strip(0, H + dy - 2, W, H);
         }
       }
-      this.lastFrame = { sig: frameSig, tx: this.tx, ty: this.ty };
-      const vis = this.viewRect();
+      this.lastFrame = { sig: frameSig, tx, ty };
+      const vis = { x: -tx / s, y: -ty / s, w: W / s, h: H / s };
       const seen = new Set();
       for (const it of items) {
         seen.add(it.id);
@@ -4996,8 +5233,8 @@
 
       c.setTransform(1, 0, 0, 1, 0, 0);
       if (full) {
-        c.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        c.drawImage(cache.full, cache.x0 * s + this.tx, cache.y0 * s + this.ty, (cache.w / cache.scale) * s, (cache.h / cache.scale) * s);
+        c.clearRect(0, 0, W, H);
+        c.drawImage(cache.full, cache.x0 * s + tx, cache.y0 * s + ty, (cache.w / cache.scale) * s, (cache.h / cache.scale) * s);
         const direct = [];
         for (const it of fullItems) {
           if (!hit(it.rect, vis)) continue;
@@ -5005,22 +5242,23 @@
         }
         if (direct.length) {
           direct.sort((a, b) => a.key - b.key);
-          c.setTransform(s, 0, 0, s, this.tx, this.ty); c.lineJoin = 'round'; c.lineCap = 'round';
-          for (const it of direct) { const r = this.snap(it.rect); c.save(); c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip(); it.draw(c, ctx); c.restore(); }   // clipped like the rect redraw: whatever spills past the rect would never be erased
+          c.setTransform(s, 0, 0, s, tx, ty); c.lineJoin = 'round'; c.lineCap = 'round';
+          for (const it of direct) { const r = this.snap(it.rect, s, tx, ty); c.save(); c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip(); it.draw(c, ctx); c.restore(); }   // clipped like the rect redraw: whatever spills past the rect would never be erased
           c.setTransform(1, 0, 0, 1, 0, 0);
         }
       }
-      if (!dirty.length && !strips.length) { this.shown = { s, tx: this.tx, ty: this.ty, w: this.canvas.width, h: this.canvas.height }; return; }
-      c.setTransform(s, 0, 0, s, this.tx, this.ty);
+      this.shown = { s: this.scale, tx: this.tx, ty: this.ty, w: this.canvas.width, h: this.canvas.height };
+      if (!dirty.length && !strips.length) return full;
+      c.setTransform(s, 0, 0, s, tx, ty);
       c.lineJoin = 'round'; c.lineCap = 'round';
       for (const raw of strips) {
-        const r = this.snap(raw), cs = cache.scale;
+        const r = this.snap(raw, s, tx, ty), cs = cache.scale;
         c.clearRect(r.x, r.y, r.w, r.h);
         c.drawImage(cache.full, (r.x - cache.x0) * cs, (r.y - cache.y0) * cs, r.w * cs, r.h * cs, r.x, r.y, r.w, r.h);
       }
       for (const raw of dirty) {
         if (!hit(raw, vis)) continue;
-        const r = this.snap(raw);
+        const r = this.snap(raw, s, tx, ty);
         c.save();
         c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip();
         c.clearRect(r.x, r.y, r.w, r.h);
@@ -5035,7 +5273,7 @@
         c.restore();
       }
       this.drawnVer = this.worldVer;   // the page fades in once this matches after load
-      this.shown = { s, tx: this.tx, ty: this.ty, w: this.canvas.width, h: this.canvas.height };
+      return true;
     },
 
     /* ---------- minimap ---------- */
@@ -5139,13 +5377,15 @@
       const res = Math.min(window.devicePixelRatio || 1, 1);
       const W = Math.max(1, Math.round(wrap.clientWidth * res)), H = Math.max(1, Math.round(wrap.clientHeight * res));
       const wx = this.weatherMode === 'auto' ? this.day.wx : this.weatherMode;
-      const sig = `${W}x${H}|${LOOK_ID}|${Math.round(this.day.h * 12)}|${wx}`;
+      const style = this.scene !== 'office' ? null : this.in3d() ? this.v3.finish : this.office25;
+      const sig = `${W}x${H}|${LOOK_ID}|${style}|${this.scene}|${!!this.world?.garden}|${Math.round(this.day.h * 12)}|${wx}`;
       if (sig === this.bgSig) return;
       this.bgSig = sig;
       if (this.bg.width !== W || this.bg.height !== H) { this.bg.width = W; this.bg.height = H; }
       // a painted sky has its own rays and mist: the CSS rays, mist and motes over it go (they animate all the time,
       // so the page never rests; the huge rotating, masked ray layer was a steady GPU cost)
-      this.sky.classList.toggle('painted', drawBackdrop(this.bg.getContext('2d'), W, H, this.day, wx) === true);
+      const painted = withOfficeFinish(style, () => drawBackdrop(this.bg.getContext('2d'), W, H, this.day, wx));
+      this.sky.classList.toggle('painted', painted === true);
       this.skyWeather(wx);
     },
 
@@ -5260,6 +5500,11 @@
       this.updateWork();
       return !this.lightsOff;
     },
+    // Preserve the work schedule and switch, but leave enough ambient
+    // moonlight for the player to navigate the atrium after hours.
+    nightOpacity(lightsOff, dark) {
+      return (foundry() ? (lightsOff ? 0.33 : 0.09) : (lightsOff ? 0.66 : 0.45)) * dark;
+    },
     renderNight() {
       const lightsOff = !!this.lightsOff && this.scene !== 'village';
       const dark = lightsOff ? Math.max(this.day.dark, 0.8) : this.day.dark;
@@ -5272,7 +5517,7 @@
         if (L.kind === 'ci') return !!(this.ci && /pass|fail|running/.test(this.ci.status));
         return true;
       }) : [];
-      const sig = `${lightsOff ? 'off' : 'on'},${this.tx},${this.ty},${this.scale},${W},${H},${Math.round(dark * 60)},${on.length},${on.map((L) => L.owner || '').join('')},${this.ci ? this.ci.status : ''}`;
+      const sig = `${this.worldVer},${surfaceKey()},${lightsOff ? 'off' : 'on'},${this.tx},${this.ty},${this.scale},${W},${H},${Math.round(dark * 60)},${on.length},${on.map((L) => L.owner || '').join('')},${this.ci ? this.ci.status : ''}`;
       if (sig === this.nightSig) return;
       this.nightSig = sig;
       // the coloured glow of lamps and screens is added into this same layer: a separate full-screen canvas with
@@ -5283,7 +5528,7 @@
       d.clearRect(0, 0, W, H);
       if (dark <= 0.02) return;
       const glows = [];
-      d.fillStyle = `rgba(16,18,52,${(lightsOff ? 0.66 : 0.45) * dark})`;
+      d.fillStyle = `rgba(16,18,52,${this.nightOpacity(lightsOff, dark)})`;
       d.fillRect(0, 0, W, H);
       d.globalCompositeOperation = 'destination-out';
       for (const L of on) {
@@ -5333,7 +5578,9 @@
 
       // zone labels (when zoomed out; up close the signs over the doors do this job)
       for (const z of this.world.zones) {
-        const [sx, sy] = this.scrE(z.x + 0.35, z.y + 0.35, 0);
+        // The larger seated figures occupy the old department label anchor.
+        const labelZ = foundryActors() && z.kind === 'dept' && CHAR_STYLE === 'film' ? 2.15 : 0;
+        const [sx, sy] = this.scrE(z.x + 0.35, z.y + 0.35, labelZ);
         const live = z.meetingRoom && this.meeting;
         if (!compact && !live && s > 1.05) continue;
         const label = live ? `${z.name}  ${this.meeting.status === 'live' ? '● กำลังประชุม' : '● กำลังรวมตัว'}` : z.name;
@@ -5410,7 +5657,7 @@
       else if (this.nearId && this.talkingTo !== this.nearId) {
         const ch = this.chars.get(this.nearId);
         if (ch) {
-          const [sx, sy] = this.scrE(ch.x, ch.y, ch.seatedHigh() ? 2.8 : 2.45);
+          const [sx, sy] = this.scrE(ch.x, ch.y, officeFigure(ch) ? 4.2 : ch.seatedHigh() ? 2.8 : 2.45);
           const bob = REDUCED ? 0 : Math.sin(this.t * 5) * 2 * k;
           const keys = this.voiceHint ? [['E', 'คุย'], ['V', 'กดค้างพูด']] : [['E', 'คุย']];
           if (liveDiff(ch.agent) && this.onDiff) keys.push(['F', `ดูที่แก้ +${ch.agent.lastChange.add} −${ch.agent.lastChange.del}`]);
@@ -5486,7 +5733,7 @@
 
     // What you are saying, above your own character, while the mic is open.
     drawVoice(c, k) {
-      const [sx, sy] = this.scrE(this.player.x, this.player.y, 2.05);
+      const [sx, sy] = this.scrE(this.player.x, this.player.y, officeFigure(this.player) ? 4 : 2.05);
       let text = this.voice.text || 'กำลังฟัง…';
       if (text.length > 46) text = '…' + text.slice(-45);
       c.font = `500 ${Math.round(12.5 * k)}px ${TEXT}`;
@@ -5559,8 +5806,9 @@
       if (!icon && !text && !alert) return;
       if (compact && text && !a.say) text = null;
       if (text && text.length > 26) text = text.slice(0, 25) + '…';
-      const [, hy] = PE(a.x, a.y, a.seatedHigh() ? 2.45 : 2.2);
-      const top = this.in3d() ? this.scrE(a.x, a.y, a.seatedHigh() ? 2.45 : 2.2)[1] : (hy - PE(a.x, a.y)[1]) * this.scale + sy;
+      const height = officeFigure(a) ? (a.sit ? 3.45 : 3.95) : a.seatedHigh() ? 2.45 : 2.2;
+      const [, hy] = PE(a.x, a.y, height);
+      const top = this.in3d() ? this.scrE(a.x, a.y, height)[1] : (hy - PE(a.x, a.y)[1]) * this.scale + sy;
       c.textBaseline = 'middle';
       c.font = `500 ${Math.round(11 * k)}px ${TEXT}`;
       const tw = text ? c.measureText(text).width : 0;
@@ -5597,7 +5845,69 @@
 
     animalFur: ANIMAL_FUR,
     get charStyle() { return CHAR_STYLE; },
+    get character25() { return localDesign25; },
+    setCharacter25(id) {
+      const next = design25(id) ? id : 'original';
+      if (next === localDesign25) return;
+      localDesign25 = next;
+      this.wake();
+    },
+    previewCharacter25(canvas, id) {
+      const look = { skin: '#f2c9a3', hair: '#452936', shirt: '#edaa39', hairStyle: 'bun', outfit: 'blazer', acc: 'none' };
+      const design = design25(id);
+      const figure = !!design || (this.look === 'foundry' && CHAR_STYLE === 'film');
+      const c = canvas.getContext('2d');
+      c.clearRect(0, 0, canvas.width, canvas.height);
+      c.save();
+      const k = canvas.height / (figure ? 155 : 98);
+      c.translate(canvas.width / 2, canvas.height * 0.92);
+      c.scale(k, k);
+      drawPerson(c, 0, 0, look, 'E', 'stand', 0, { design, figure, pixel: true, robot: false, still: true, seed: 1 });
+      c.restore();
+    },
     get look() { return LOOK_ID; },
+    get office25() { return localOffice25 || (LOOK_ID === 'foundry' ? 'pixel' : 'original'); },
+    setOffice25(id) {
+      const next = id === 'pixel' || id === 'original' ? id : null;
+      if (localOffice25 === next) return;
+      localOffice25 = next;
+      if (!this.in3d()) {
+        this.shown = this.zoomSnap = this.lastFrame = null;
+        this.wake();
+      }
+    },
+    get office3d() { return localOffice3d || (LOOK_ID === 'foundry' ? 'warm' : 'original'); },
+    setOffice3d(id) {
+      const next = id === 'warm' || id === 'original' ? id : null;
+      if (localOffice3d === next) return;
+      localOffice3d = next;
+      if (this.viewMode === '3d') this.wake();
+    },
+    previewOffice(canvas, id, three = false) {
+      const warm = id === 'pixel' || id === 'warm';
+      withOfficeFinish(id, () => {
+        const c = canvas.getContext('2d');
+        c.save();
+        const width = three ? 266 : 224;
+        c.setTransform(canvas.width / width, 0, 0, canvas.height / (three ? 164 : 126), canvas.width / 2, canvas.height * (three ? 0.63 : 0.7));
+        c.lineJoin = c.lineCap = 'round';
+        for (let y = -6; y < 5; y++) for (let x = -6; x < 5; x++) drawPlanks(c, x, y, LOOK ? LOOK.oak : OAK);
+        if (three) {
+          const wall = { edges: new Set() };
+          for (let i = -2; i < 3; i++) {
+            drawGlass(c, -2, i, 'W', wall);
+            drawGlass(c, i, -2, 'N', wall);
+          }
+        }
+        if (warm) lightPool(c, 21, 1, 106, 57, '#ffbb60', 0.55);
+        drawPlant(c, -1.6, 0.7, 0, 0);
+        floorShadow(c, -0.95, -0.4, 1.9, 0.8);
+        drawDesk(c, { x: -1, y: -0.5, owner: 'preview', mug: '#f7ca75' }, { pc: 'dual' }, 0, 0, warm);
+        drawChair(c, { cx: 0, cy: 1, face: 'N' }, true);
+        drawPlant(c, 1.7, -0.65, 1, 0);
+        c.restore();
+      }, true);
+    },
     // the finish of the whole building: 'classic' keeps the painted art and the marble-and-cloud look
     setLook(v) { const n = LOOKS[v] ? v : 'classic'; if (n === LOOK_ID) return; LOOK_ID = n; LOOK = LOOKS[n] || null; if (this.world) { this.renderBg(); this.lastFrame = null; } this.wake(); },
     // today's news for the board: { titles, unseen, loading, sig }
@@ -5713,14 +6023,14 @@
       sky: { day: ['#4f86c6', '#a6c8e6', '#fbe2c8'], dusk: ['#566a93', '#d8a6a4', '#ffc9a0'], night: ['#0d1730', '#1c2b4b', '#39496a'] },
     },
     foundry: {
-      oak: ['#8e6a4a', '#866344', '#967050', '#7e5c3f', '#8a6647', '#75553a'], walnut: ['#4a3122', '#442c1e', '#523728', '#3d281b', '#472f20'], plank: 'rgba(30,18,10,.36)',
-      stone: { base: ['#8f8b84', '#89857e'], speck: ['#7b7770', '#a09c95', '#6e6a64'], seam: 'rgba(40,38,34,.32)' },
-      face: { back: '#7e2a1f', left: '#65211a', top: '#a13a2a', line: 'rgba(30,10,8,.5)', slat: 'rgba(30,8,6,.3)' },
-      mull: { c: '#1d2025', w: 0.04, hi: 'rgba(255,190,140,.22)' }, header: '#7d3f2f', sill: '#5a2c22',
-      rail: { glass: 'rgba(210,200,190,.1)', foot: '#7e2a1f', top: '#c79a56', post: '#7e2a1f', edge: 'rgba(30,10,8,.55)', hi: 'rgba(255,214,160,.5)' },
-      desk: { base: '#5e3f2c', top: '#74503a', south: '#503423', east: '#422b1d', hi: 'rgba(255,214,170,.28)', leg: '#7e2a1f' }, chair: { base: '#8c4436', top: '#a4543f', south: '#763629', east: '#622d22' },
-      leaves: ['#3f6e47', '#4f8054', '#2f5a3a', '#5e8f5e', '#37624a'], planter: ['#2b2d31', '#3a3c42', '#3a2d22'], sun: '255,176,120', wall: 'brick', view: 'dusk', base: 'brick', brand: '#ead8b8',
-      fixed: ['#11223e', '#2c5277', '#e39a72'],
+      oak: ['#ad6b4d', '#a05f47', '#b97451', '#995746', '#aa634d', '#925342'], walnut: ['#69403a', '#58333a', '#72453d', '#53313a', '#663d3a'], plank: 'rgba(52,19,34,.48)',
+      stone: { base: ['#fff0dc', '#f6e0d4'], speck: ['#efcbbd', '#fffbec', '#e6c6b7'], seam: 'rgba(139,76,83,.42)' },
+      face: { back: '#85432e', left: '#5e2c2e', top: '#ffbd70', line: 'rgba(46,12,28,.38)', slat: 'rgba(50,12,24,.42)' },
+      mull: { c: '#191929', w: 0.055, hi: 'rgba(255,190,140,.35)' }, header: '#592f33', sill: '#482329',
+      rail: { glass: 'rgba(160,192,238,.14)', foot: '#ab5333', top: '#ffbb51', post: '#c57d37', edge: '#632b31', hi: '#fff6b0' },
+      desk: { base: '#9b5431', top: '#db8948', south: '#995133', east: '#6b3528', hi: '#ffce81', leg: '#462233' }, chair: { base: '#343146', top: '#575167', south: '#353449', east: '#201d33' },
+      leaves: ['#76a32c', '#99c644', '#285442', '#c7d944', '#477925'], planter: ['#543e42', '#bd9264', '#432932'], sun: '255,180,104', wall: 'brick', view: 'dusk', base: 'brick', brand: '#ffe89c',
+      fixed: ['#182975', '#5764b8', '#f69a87'],
     },
     lantern: {
       oak: ['#a9794f', '#a17249', '#b08056', '#986b43', '#a5764c', '#8f643f'], walnut: ['#3f2c2a', '#392725', '#473230', '#332321', '#3c2a28'], plank: 'rgba(30,16,12,.34)',
@@ -5734,6 +6044,56 @@
     },
   };
   let LOOK_ID = 'classic', LOOK = null;
+  // The shared theme still owns the village, actor sizes and hit targets.
+  // 3D builds its atlas between 2.5D frames, before in3d() turns true.
+  // Scope the palette to a synchronous draw or a single slice of that build.
+  const ORIGINAL_FOUNDRY = {
+    oak: ['#8e6a4a', '#866344', '#967050', '#7e5c3f', '#8a6647', '#75553a'], walnut: ['#4a3122', '#442c1e', '#523728', '#3d281b', '#472f20'], plank: 'rgba(30,18,10,.36)',
+    stone: { base: ['#8f8b84', '#89857e'], speck: ['#7b7770', '#a09c95', '#6e6a64'], seam: 'rgba(40,38,34,.32)' },
+    face: { back: '#7e2a1f', left: '#65211a', top: '#a13a2a', line: 'rgba(30,10,8,.5)', slat: 'rgba(30,8,6,.3)' },
+    mull: { c: '#1d2025', w: 0.04, hi: 'rgba(255,190,140,.22)' }, header: '#7d3f2f', sill: '#5a2c22',
+    rail: { glass: 'rgba(210,200,190,.1)', foot: '#7e2a1f', top: '#c79a56', post: '#7e2a1f', edge: 'rgba(30,10,8,.55)', hi: 'rgba(255,214,160,.5)' },
+    desk: { base: '#5e3f2c', top: '#74503a', south: '#503423', east: '#422b1d', hi: 'rgba(255,214,170,.28)', leg: '#7e2a1f' }, chair: { base: '#8c4436', top: '#a4543f', south: '#763629', east: '#622d22' },
+    leaves: ['#3f6e47', '#4f8054', '#2f5a3a', '#5e8f5e', '#37624a'], planter: ['#2b2d31', '#3a3c42', '#3a2d22'], sun: '255,176,120', wall: 'brick', view: 'dusk', base: 'brick', brand: '#ead8b8',
+    fixed: ['#11223e', '#2c5277', '#e39a72'],
+  };
+  let localOffice25 = null, localOffice3d = null;
+  const foundryActors = () => LOOK_ID === 'foundry' && Office.scene === 'office';
+  const foundry = () => LOOK === LOOKS.foundry && Office.scene === 'office';
+  const surfaceKey = () => LOOK === ORIGINAL_FOUNDRY ? 'foundry-original' : LOOK === LOOKS.foundry ? 'foundry' : LOOK_ID;
+  function withOfficeFinish(style, draw, preview = false) {
+    if (!style || (!preview && Office.scene !== 'office')) return draw();
+    const shared = LOOK;
+    LOOK = style === 'pixel' || style === 'warm' ? LOOKS.foundry : LOOK_ID === 'foundry' ? ORIGINAL_FOUNDRY : shared;
+    try { return draw(); } finally { LOOK = shared; }
+  }
+  // Bake light into the same surfaces both renderers use. Ellipses on the
+  // ground follow the projection, so the glow stays put when the camera turns.
+  function lightPool(c, x, y, rx, ry, tint, strength) {
+    c.save();
+    c.translate(x, y); c.scale(rx, ry);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, rgba(tint, strength));
+    g.addColorStop(0.42, rgba(tint, strength * 0.46));
+    g.addColorStop(1, rgba(tint, 0));
+    c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
+  }
+  function foundryWallLights(c, F, length, height) {
+    for (let u = 2.25; u < length; u += 4.5) {
+      const [x, y] = F(u, height - (u > length - 9 ? 2.65 : 0.76));
+      const lit = !Office.lightsOff;
+      if (lit) {
+        lightPool(c, x, y + 40, 90, 118, '#ff913c', 0.68);
+        lightPool(c, x, y + 19, 49, 66, '#ffce64', 0.7);
+      }
+      c.save(); c.translate(x, y); c.transform(1, -0.5, 0, 1, 0, 0);
+      c.fillStyle = '#402032'; c.fillRect(-7, -9, 14, 17);
+      poly(c, [[-12, 6], [-5, -4], [5, -4], [12, 6]], '#743b26', '#36172b', 2);
+      c.fillStyle = lit ? '#fffac2' : '#c18556'; c.fillRect(-10, 6, 20, 5);
+      c.restore();
+      if (lit) lightPool(c, x, y + 8, 27, 24, '#ffed86', 0.85);
+    }
+  }
   const SPECKS = new Map();
   const lookDetail = (c) => Math.abs(c.getTransform().a) > 0.55;       // fine grain is invisible when zoomed far out
   function lookSky(day) {
@@ -5784,19 +6144,28 @@
     const veil = (hex) => mix(hex, wx === 'storm' ? '#454b60' : '#d9dde2', gloom * (LOOK.fixed ? 0.3 : 1) * (1 - day.dark * 0.6));
     const g = c.createLinearGradient(0, 0, 0, horizon); g.addColorStop(0, veil(sky[0])); g.addColorStop(0.68, veil(sky[1])); g.addColorStop(1, veil(sky[2]));
     c.fillStyle = g; c.fillRect(0, 0, W, H);
-    const r = seeded(`${LOOK_ID}-sky`), night = LOOK.view === 'night' || day.dark > 0.55;
+    const r = seeded(`${LOOK_ID}-sky`), night = foundry() || LOOK.view === 'night' || day.dark > 0.55;
     if (night) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 150; i++) { const a = r(); c.globalAlpha = a * 0.7; c.fillRect(r() * W, r() * r() * horizon, 1 + a * 0.6, 1 + a * 0.6); } c.globalAlpha = 1; }
     if (wx !== 'storm') {
       const sx = W * 0.72, sy = horizon * (night ? 0.26 : LOOK.view === 'dusk' ? 0.94 : 0.42), R = S * (night ? 0.2 : 0.42), col = night ? '220,228,255' : LOOK.view === 'dusk' ? '255,160,108' : '255,238,205', sg = c.createRadialGradient(sx, sy, 0, sx, sy, R);
       sg.addColorStop(0, `rgba(${col},${night ? 0.34 : 0.72})`); sg.addColorStop(0.2, `rgba(${col},.2)`); sg.addColorStop(1, `rgba(${col},0)`); c.fillStyle = sg; c.fillRect(0, 0, W, H);
-      if (night) { c.fillStyle = '#dfe3ee'; c.beginPath(); c.arc(sx, sy, S * 0.0115, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(170,178,200,.35)'; c.beginPath(); c.arc(sx - S * 0.003, sy + S * 0.002, S * 0.0035, 0, Math.PI * 2); c.arc(sx + S * 0.004, sy - S * 0.003, S * 0.002, 0, Math.PI * 2); c.fill(); }
+      if (foundry()) {
+        const radius = S * 0.015;
+        lightPool(c, sx, sy, radius * 4, radius * 4, '#ffac66', 0.55);
+        c.fillStyle = '#fff7c4'; c.beginPath(); c.arc(sx, sy, radius, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffdaa1';
+        for (const [u, v, size] of [[-0.37, 0.23, 0.26], [0.2, -0.47, 0.17], [0.47, 0.21, 0.13]]) {
+          c.beginPath(); c.arc(sx + radius * u, sy + radius * v, size * radius, 0, Math.PI * 2); c.fill();
+        }
+      } else if (night) { c.fillStyle = '#dfe3ee'; c.beginPath(); c.arc(sx, sy, S * 0.0115, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(170,178,200,.35)'; c.beginPath(); c.arc(sx - S * 0.003, sy + S * 0.002, S * 0.0035, 0, Math.PI * 2); c.arc(sx + S * 0.004, sy - S * 0.003, S * 0.002, 0, Math.PI * 2); c.fill(); }
     }
     const puff = mix(sky[2], '#ffffff', night ? 0.08 : 0.62);
     for (let i = 0; i < 30; i++) {
       const x = r() * W, y = horizon * (0.08 + r() * 0.62), w = S * (0.05 + r() * 0.13), a = (night ? 0.06 : 0.2) * (0.4 + r() * 0.6) * (1 + gloom);
       for (let k = 0; k < 4; k++) { const px = x + (k - 1.5) * w * 0.55, py = y + (r() - 0.5) * w * 0.1, rg = c.createRadialGradient(px, py, 0, px, py, w * 0.62); rg.addColorStop(0, rgba(puff, a)); rg.addColorStop(1, rgba(puff, 0)); c.fillStyle = rg; c.save(); c.translate(px, py); c.scale(1, 0.26); c.translate(-px, -py); c.fillRect(px - w, py - w, w * 2, w * 2); c.restore(); }
     }
-    const unit = Math.min(W, H * 1.6) * 0.16; paintScape(c, sky, -20, W + 20, unit, (h) => horizon - h * unit, 'back', day.dark);
+    const unit = Math.min(W, H * 1.6) * 0.16;
+    if (!foundry() || !Office.world?.garden) paintScape(c, sky, -20, W + 20, unit, (h) => horizon - h * unit, 'back', day.dark);
     const fg = c.createLinearGradient(0, horizon, 0, H); fg.addColorStop(0, rgba(sky[2], 0)); fg.addColorStop(1, rgba(mix(sky[0], '#0a0e18', 0.5), LOOK.view === 'lake' ? 0.3 : 0.86));
     c.fillStyle = fg; c.fillRect(0, horizon, W, H - horizon);
     return true;
@@ -5827,6 +6196,25 @@
     if (sub) { c.font = `500 ${Math.round(size * 0.22)}px Mitr, sans-serif`; if ('letterSpacing' in c) c.letterSpacing = `${Math.round(size * 0.12)}px`; c.globalAlpha = 0.72; c.fillText(sub, 0, size * 0.42); c.globalAlpha = 1; }
     c.restore();
   }
+  function paintFoundryLights(c, w, lit) {
+    // Sample each fixture's actual floor rather than assuming that all
+    // departments or user decorations are on the same terrace.
+    for (const o of w.objects) {
+      if (o.flat || !o.w || !o.d) continue;
+      const [x, y] = P(o.x + o.w / 2, o.y + o.d / 2, elAt(o.x, o.y));
+      if (o.type === 'hologlobe') lightPool(c, x, y, 156, 78, '#58ecff', 0.6);
+      if (lit && ['desk', 'bossdesk', 'cafetable', 'pendant', 'atree', 'lamp', 'altar'].includes(o.type))
+        lightPool(c, x, y, 146, 73, '#ffbb60', 0.45);
+      if (['desk', 'bossdesk', 'chair', 'rack', 'atree', 'shelf', 'arcade', 'pooltable'].includes(o.type)) {
+        const size = 24 * (o.w + o.d);
+        lightPool(c, x + 7, y + 5, size, size * 0.52, '#240f2c', 0.55);
+      }
+    }
+    if (lit) {
+      for (let y = 2.25; y < w.H; y += 4.5)
+        lightPool(c, ...P(1.2, y, elAt(1, y)), 123, 64, '#ffb048', 0.38);
+    }
+  }
   function drawLookWest(c, w, WH) {
     const L = LOOK, F = (u, z) => P(0, u, z), len = w.H, rnd = seeded(`${LOOK_ID}-west`), wall = [F(0, 0), F(len, 0), F(len, WH), F(0, WH)], [, gt] = F(len, WH), [, gb] = F(len, 0);
     const band = (u0, u1, z0, z1, col) => poly(c, [F(u0, z0), F(u1, z0), F(u1, z1), F(u0, z1)], col, null);
@@ -5851,7 +6239,15 @@
       paintBricks(c, 'west', 0, len, 0, WH);
       poly(c, wall, shadeWall('rgba(255,170,110,.05)', 'rgba(16,6,4,.3)'), null);
       for (let u = 4.5; u < len; u += 4.5) { band(u - 0.13, u + 0.13, 0, WH, '#7e2a1f'); band(u + 0.07, u + 0.13, 0, WH, 'rgba(0,0,0,.25)'); }
-      lookBrand(c, w, F, len - 2.4, len - 7, WH - 1.3, 'rgba(238,222,192,.74)', null, 'AI DEV WORKS');
+      if (L === ORIGINAL_FOUNDRY) {
+        lookBrand(c, w, F, len - 2.4, len - 7, WH - 1.3, 'rgba(238,222,192,.74)', null, 'AI DEV WORKS');
+      } else {
+        foundryWallLights(c, F, len, WH);
+        c.save();
+        if (!Office.lightsOff) { c.shadowColor = '#ff8725'; c.shadowBlur = 13; }
+        lookBrand(c, w, F, len - 1.4, 7.8, WH - 1.7, L.brand, '#45132b', null);
+        c.restore();
+      }
     } else {
       poly(c, wall, '#14161f', null); const cols = ['#a8452f', '#d29a4e', '#2f5d57', '#6b3a4e', '#3e6275', '#c9a273'], pw = 2.25, ph = (WH - 0.4) / 2;
       for (let row = 0; row < 2; row++) for (let i = 0, u = 0.06; u < len - 0.1; i++, u += pw) {
@@ -5946,7 +6342,7 @@
     const k = Math.abs(c.getTransform().a);
     if (!(k > 0) || REC_3D) return paintLookTree(c, o, dark);   // the 3D view records the planter: paint it, not the sprite
     const [bx, by] = P(o.x + 1, o.y + 1, 0), [, ty] = P(o.x + 1, o.y + 1, 3.25), x0 = bx - 92, y0 = ty - 118, w = 184, h = by - y0 + 44;
-    const key = `${LOOK_ID}|${o.x},${o.y}|${Math.round(clamp(dark, 0, 1) * 8)}|${Math.round(k * 20)}`;
+    const key = `${surfaceKey()}|${o.x},${o.y}|${Math.round(clamp(dark, 0, 1) * 8)}|${Math.round(k * 20)}`;
     let sp = TREE_SPRITES.get(key);
     if (!sp) {
       if (TREE_SPRITES.size > 48) TREE_SPRITES.clear();
@@ -5968,7 +6364,7 @@
     c.lineCap = 'round'; c.strokeStyle = bark; c.lineWidth = 8; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + 5, (by + ty) / 2, tx - 2, ty + 14); c.stroke();
     c.strokeStyle = 'rgba(255,226,190,.2)'; c.lineWidth = 2; c.beginPath(); c.moveTo(bx - 2, by); c.quadraticCurveTo(bx + 3, (by + ty) / 2, tx - 4, ty + 14); c.stroke();
     c.strokeStyle = bark; c.lineWidth = 4; c.beginPath(); for (const [dx, dy] of [[-34, -8], [32, -12], [-14, -30], [16, -32]]) { c.moveTo(tx - 2, ty + 14); c.quadraticCurveTo(tx + dx * 0.35, ty + dy * 0.1, tx + dx, ty + dy); } c.stroke();
-    const night = clamp(dark, 0, 1), tint = (hex, k) => mix(shade(hex, k), '#16263a', night * 0.62), R = 68, leaves = [];
+    const night = clamp(dark, 0, 1), tint = (hex, k) => mix(shade(hex, k), '#16263a', night * (foundry() ? 0.14 : 0.62)), R = 68, leaves = [];
     for (const [ox, oy, rx, ry, col] of [[-22, -14, 42, 28, 2], [24, -16, 42, 28, 2], [0, -32, 44, 26, 2]]) { c.fillStyle = tint(L.leaves[col], -0.22); c.beginPath(); c.ellipse(tx + ox, ty + oy, rx, ry, 0, 0, Math.PI * 2); c.fill(); }
     for (let k = 0; k < 190; k++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()), lx = Math.cos(a) * d * R, ly = Math.sin(a) * d * 41 - 20; leaves.push([lx, ly, rnd(), rnd(), rnd()]); }
     leaves.sort((p, q) => p[1] - q[1]);
@@ -6056,6 +6452,7 @@
       const t = sak[Math.floor(r() * sak.length)], far = r() < 0.2, [px, py] = P(t.x + (r() - 0.5) * (far ? 12 : 6), t.y + (r() - 0.5) * (far ? 10 : 4.5), GZ);
       c.fillStyle = ['#f6c1d4', '#efa3bf', '#fbe0e8'][Math.floor(r() * 3)]; c.beginPath(); c.ellipse(px, py, 2.3, 1.3, r() * 3, 0, Math.PI * 2); c.fill();
     }
+    if (foundry()) for (const [x, y] of g.lanterns) lightPool(c, ...P(x, y, GZ), 120, 66, '#ffad35', 0.78);
     if (dark > 0.25) for (const [x, y] of g.lanterns) {
       const [lx, ly] = P(x, y, GZ), R = 2.6 * HX, lg = c.createRadialGradient(lx, ly, 2, lx, ly, R);
       lg.addColorStop(0, `rgba(255,206,130,${0.42 * dark})`); lg.addColorStop(1, 'rgba(255,206,130,0)');
@@ -6085,7 +6482,7 @@
     for (let y = g.y0 + 1.6; y < g.y1; y += 0.24) stalks.push([g.x0 + 0.3 + r() * 1.4, y]);
     stalks.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
     for (const [x, y] of stalks) {
-      const h = 3.4 + r() * 1.6, [bx, by] = P(x, y, GZ), ty = by - h * ZU, col = mix('#6f9a3f', '#3f6a2a', r());
+      const h = 3.4 + r() * 1.6, [bx, by] = P(x, y, GZ), ty = by - h * ZU, col = foundry() ? mix('#d6d53f', '#488036', r()) : mix('#6f9a3f', '#3f6a2a', r());
       c.strokeStyle = col; c.lineWidth = 2.4 + r(); c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + 2, ty); c.stroke();
       c.strokeStyle = 'rgba(30,50,20,.5)'; c.lineWidth = 1; for (let k = by - 18; k > ty + 8; k -= 16 + r() * 6) { c.beginPath(); c.moveTo(bx - 1.8, k); c.lineTo(bx + 2.2, k); c.stroke(); }
       for (let k = 0; k < 5; k++) { c.fillStyle = mix('#5f8f3a', '#2f5a25', r()); c.beginPath(); c.ellipse(bx + (r() - 0.5) * 26, ty + 6 + r() * 30, 10 + r() * 6, 2.6, -0.5 + r(), 0, Math.PI * 2); c.fill(); }
@@ -6109,7 +6506,8 @@
     const r = seeded(`gtree${t.x.toFixed(2)},${t.y.toFixed(2)}`), [bx, by] = P(t.x, t.y, GZ);
     c.fillStyle = 'rgba(20,32,18,.24)'; c.beginPath(); c.ellipse(bx + 16, by + 3, 66, 24, 0, 0, Math.PI * 2); c.fill();
     if (t.kind === 'pine') return drawGardenPine(c, bx, by, r);
-    const maple = t.kind === 'maple', pal = maple ? ['#a82e1c', '#c8402a', '#e2662f', '#8e2618', '#f08a45'] : ['#efb1c5', '#f6c8d6', '#e69ab4', '#fbe1e9', '#de88a6'];
+    const maple = t.kind === 'maple', pal = maple ? ['#a82e1c', '#c8402a', '#e2662f', '#8e2618', '#f08a45']
+      : foundry() ? ['#ff9bb8', '#ffced9', '#ef729e', '#bc4675', '#ff9fbd'] : ['#efb1c5', '#f6c8d6', '#e69ab4', '#fbe1e9', '#de88a6'];
     const H = (maple ? 3.7 : 4.1) * ZU * (0.9 + r() * 0.2), tx = bx + 6 + (r() - 0.5) * 10, ty = by - H * 0.62;
     c.lineCap = 'round'; c.strokeStyle = '#4a3428'; c.lineWidth = 10; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx - 6, by - H * 0.3, tx, ty); c.stroke();
     c.lineWidth = 4.5; c.beginPath();
@@ -6139,13 +6537,14 @@
   }
   // a stone lantern (tōrō): its windows glow at night
   function drawToro(c, x, y, dark) {
-    const z = GZ, lit = dark > 0.3;
+    const z = GZ, lit = foundry() || dark > 0.3;
+    if (foundry()) lightPool(c, ...P(x, y, z + 1.5), 36, 40, '#ffae38', 0.75);
     gEllipse(c, x + 0.15, y + 0.15, 0.62, 'rgba(30,26,20,.28)');
     box(c, x - 0.42, y - 0.42, z, 0.84, 0.84, 0.28, G_STONE, null);
     box(c, x - 0.15, y - 0.15, z + 0.28, 0.3, 0.3, 0.86, G_STONE, null);
     box(c, x - 0.5, y - 0.5, z + 1.14, 1, 1, 0.12, G_STONE, null);
     box(c, x - 0.35, y - 0.35, z + 1.26, 0.7, 0.7, 0.5, G_STONE, null);
-    const win = lit ? '#ffd27a' : '#3a3731';
+    const win = foundry() ? '#fffad1' : lit ? '#ffd27a' : '#3a3731';
     quad(c, [x - 0.17, y + 0.35, z + 1.34], [x + 0.17, y + 0.35, z + 1.34], [x + 0.17, y + 0.35, z + 1.68], [x - 0.17, y + 0.35, z + 1.68], win, null);
     quad(c, [x + 0.35, y - 0.17, z + 1.34], [x + 0.35, y + 0.17, z + 1.34], [x + 0.35, y + 0.17, z + 1.68], [x + 0.35, y - 0.17, z + 1.68], lit ? '#f2b85a' : '#33302b', null);
     box(c, x - 0.64, y - 0.64, z + 1.76, 1.28, 1.28, 0.1, G_STONE, null);
@@ -6153,7 +6552,11 @@
     poly(c, [P(x - 0.62, y + 0.62, z + 1.86), P(x + 0.62, y + 0.62, z + 1.86), ap], '#99958a', null);
     poly(c, [P(x + 0.62, y + 0.62, z + 1.86), P(x + 0.62, y - 0.62, z + 1.86), ap], '#7d796f', null);
     c.fillStyle = '#8f8b80'; c.beginPath(); c.arc(ap[0], ap[1] - 3, 3.4, 0, Math.PI * 2); c.fill();
-    if (lit) { const [gx, gy] = P(x, y, z + 1.5), gg = c.createRadialGradient(gx, gy, 1, gx, gy, 34); gg.addColorStop(0, `rgba(255,214,140,${0.55 * dark})`); gg.addColorStop(1, 'rgba(255,214,140,0)'); c.fillStyle = gg; c.fillRect(gx - 34, gy - 34, 68, 68); }
+    if (foundry()) {
+      const [lx, ly] = P(x, y, z + 1.5);
+      lightPool(c, lx, ly + 4, 37, 32, '#ff951c', 0.89);
+      c.fillStyle = '#fffed5'; c.fillRect(lx - 9, ly - 4, 18, 14);
+    } else if (lit) { const [gx, gy] = P(x, y, z + 1.5), gg = c.createRadialGradient(gx, gy, 1, gx, gy, 34); gg.addColorStop(0, `rgba(255,214,140,${0.55 * dark})`); gg.addColorStop(1, 'rgba(255,214,140,0)'); c.fillStyle = gg; c.fillRect(gx - 34, gy - 34, 68, 68); }
   }
   function drawGardenRock(c, k) {
     const [x, y] = P(k.x, k.y, GZ), s = k.r * HX;
@@ -6712,6 +7115,25 @@
     g.addColorStop(0, `rgba(20,14,8,${Math.min(0.42, 0.14 + drop * 0.16)})`); g.addColorStop(1, 'rgba(20,14,8,0)');
     c.fillStyle = g; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.lineTo(x2, y2); c.lineTo(x3, y3); c.closePath(); c.fill();
   }
+  function terraceTrim(c, x, y, dx, dy, bottom, top) {
+    const a = P(x, y, top), b = P(x + dx, y + dy, top), h = (top - bottom) * ZU;
+    const riser = h < 0.7 * ZU;
+    c.save();
+    c.transform(b[0] - a[0], b[1] - a[1], 0, 1, a[0], a[1]);
+    const g = c.createLinearGradient(0, 0, 0, h);
+    if (riser) {
+      g.addColorStop(0, '#9f5027'); g.addColorStop(0.38, '#ffc679'); g.addColorStop(1, '#f9dfca');
+    } else {
+      g.addColorStop(0, 'rgba(255,182,73,.52)'); g.addColorStop(0.36, 'rgba(255,130,50,.08)'); g.addColorStop(1, 'rgba(38,9,34,.55)');
+    }
+    c.fillStyle = g; c.fillRect(-0.005, 0, 1.01, h);
+    c.fillStyle = Office.lightsOff ? '#e0aa70' : '#fff7bd';
+    c.fillRect(0, 0, 1, riser ? 3.2 : 1.6);
+    if (!Office.lightsOff && !riser && (x + y) % 3 === 0) {
+      c.fillStyle = '#fff5af'; c.fillRect(0.36, h - 8, 0.28, 4);
+    }
+    c.restore();
+  }
   function drawLevelFaces(c, w) {
     const A = !!w.atrium, F = LOOK && LOOK.face, BACK = F ? [F.back, F.back] : A ? ['#f4f3ef', '#eceae4'] : ['#e8dcc6', '#d9ccb4'], LEFT = F ? [F.left, F.left] : A ? ['#dedbd4', '#d3d0c8'] : ['#cdbfa6', '#bfb098'], EDGE_L = F ? F.line : 'rgba(70,55,40,.25)', LIP = F ? F.top : null;   // the atrium: white terrace edges
     const el = (x, y) => (w.tiles[y] && w.tiles[y][x] ? w.tiles[y][x].el || 0 : 0);
@@ -6732,6 +7154,8 @@
         if (F && left - e >= 0.7) { c.strokeStyle = F.slat; c.lineWidth = 0.9; c.beginPath(); for (let k = 0; k < 6; k++) { const p = P(x, y + k / 6, e + 0.04), q = P(x, y + k / 6, left - 0.06); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); } c.stroke(); }
         const a = P(x, y, left), b = P(x, y + 1, left); c.strokeStyle = LIP || 'rgba(255,255,255,.4)'; c.lineWidth = LIP ? 1.6 : 1; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
       }
+      if (foundry() && back > e) terraceTrim(c, x, y, 1, 0, e, back);
+      if (foundry() && left > e) terraceTrim(c, x, y, 0, 1, e, left);
       if (e > 0 && y === w.H - 1) quad(c, [x, y + 1, 0], [x + 1, y + 1, 0], [x + 1, y + 1, e], [x, y + 1, e], BACK[0], EDGE_L, 0.8);
       if (e > 0 && x === w.W - 1) quad(c, [x + 1, y, 0], [x + 1, y + 1, 0], [x + 1, y + 1, e], [x + 1, y, e], LEFT[0], EDGE_L, 0.8);
     }
@@ -6840,17 +7264,20 @@
     const a = [x, y];
     const b = dir === 'N' ? [x + 1, y] : [x, y + 1];
     const H = GLASS_H, RL = LOOK && LOOK.rail;
+    const brass = foundry();
     quad(c, [...a, 0], [...b, 0], [...b, H], [...a, H], RL ? RL.glass : 'rgba(178,214,238,.2)', null);
     const r1 = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     poly(c, [P(...r1(0.18), 0.12), P(...r1(0.36), 0.12), P(...r1(0.7), H - 0.08), P(...r1(0.52), H - 0.08)], 'rgba(255,255,255,.2)', null);
     poly(c, [P(...r1(0.42), 0.12), P(...r1(0.47), 0.12), P(...r1(0.81), H - 0.08), P(...r1(0.76), H - 0.08)], 'rgba(255,255,255,.14)', null);
     // light satin-silver frames (the dark ones read as a game; anime offices are bright)
     quad(c, [...a, 0], [...b, 0], [...b, 0.07], [...a, 0.07], RL ? RL.foot : '#9aa3b2', null);
-    quad(c, [...a, H - 0.06], [...b, H - 0.06], [...b, H], [...a, H], RL ? RL.top : '#d5dbe4', RL ? RL.edge : 'rgba(70,80,100,.45)');
+    const lip = brass ? 0.115 : 0.06;
+    quad(c, [...a, H - lip], [...b, H - lip], [...b, H], [...a, H], RL ? RL.top : '#d5dbe4', RL ? RL.edge : 'rgba(70,80,100,.45)');
     const [h0x, h0y] = P(...a, H), [h1x, h1y] = P(...b, H);
     c.strokeStyle = RL ? RL.hi : 'rgba(255,255,255,.7)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(h0x, h0y); c.lineTo(h1x, h1y); c.stroke();
     const post = (p) => {
       const [px, py] = P(p[0], p[1], 0), [, ty] = P(p[0], p[1], H);
+      if (brass) { c.fillStyle = '#68312b'; c.fillRect(px - 2.3, ty, 4.6, py - ty); }
       c.fillStyle = RL ? RL.post : '#b9c1ce'; c.fillRect(px - 1.3, ty, 2.6, py - ty);
       c.fillStyle = 'rgba(70,80,100,.4)'; c.fillRect(px - 1.3, ty, 0.6, py - ty);
       c.fillStyle = 'rgba(255,255,255,.65)'; c.fillRect(px + 0.5, ty, 0.7, py - ty);
@@ -7626,7 +8053,7 @@
       c.stroke();
     };
     const wire = (front) => {
-      c.lineWidth = 0.7; c.strokeStyle = front ? 'rgba(130,230,255,.42)' : 'rgba(130,230,255,.12)';
+      c.lineWidth = foundry() ? 1.45 : 0.7; c.strokeStyle = front ? 'rgba(130,230,255,.42)' : 'rgba(130,230,255,.12)';
       for (const la of [-1.05, -0.52, 0, 0.52, 1.05]) {
         const pts = [];
         for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; pts.push(proj([Math.cos(la) * Math.sin(a), Math.sin(la), Math.cos(la) * Math.cos(a)])); }
@@ -7696,6 +8123,12 @@
     halo.addColorStop(0, 'rgba(90,215,255,.22)'); halo.addColorStop(1, 'rgba(90,215,255,0)');
     c.fillStyle = halo; c.beginPath(); c.arc(sx, sy, R * 1.6, 0, Math.PI * 2); c.fill();
     wire(false); nerves(false); neurons(false);
+    if (foundry()) {
+      lightPool(c, sx, sy, R * 1.52, R * 1.52, '#00cfff', 0.72);
+      c.save(); c.shadowColor = '#14cfff'; c.shadowBlur = 9;
+      c.strokeStyle = '#a6ffff'; c.lineWidth = 3;
+      c.beginPath(); c.arc(sx, sy, R, 0, Math.PI * 2); c.stroke(); c.restore();
+    }
     // the glass of the sphere and a bright core: the heart of the system
     const body = c.createRadialGradient(sx - R * 0.35, sy - R * 0.4, R * 0.1, sx, sy, R);
     body.addColorStop(0, 'rgba(200,245,255,.22)'); body.addColorStop(0.6, 'rgba(60,170,230,.12)'); body.addColorStop(1, 'rgba(60,170,230,.28)');
@@ -7706,6 +8139,11 @@
     c.fillStyle = core; c.beginPath(); c.arc(sx, sy, R * 0.45, 0, Math.PI * 2); c.fill();
     c.strokeStyle = 'rgba(140,235,255,.65)'; c.lineWidth = 1; c.beginPath(); c.arc(sx, sy, R, 0, Math.PI * 2); c.stroke();
     wire(true); nerves(true); neurons(true);
+    // The idle globe has coastlines. A live code map owns the same space.
+    if (foundry() && !L.nodes.length) {
+      c.lineWidth = 2.4; c.strokeStyle = '#acffff';
+      for (const outline of GLOBE_COASTS) ring(outline.map(proj), true);
+    }
     orbit(true);
     if (!off.codemap && !REDUCED) {   // still scanning: a sweep band over the sphere
       const u = (t * 0.5) % 1, yy = sy - R + u * R * 2, half = Math.sqrt(Math.max(0, R * R - (yy - sy) ** 2));
@@ -7715,6 +8153,17 @@
 
   // a wide marble staircase filling a doorway between two levels (the item is already lifted to the doorway's half level,
   // so z0 is the corridor side and z1 the room side); drawn back to front, one tread at a time
+  const GLOBE_COASTS = [
+    [[-17, 15], [-8, 35], [12, 36], [31, 31], [44, 12], [51, 11], [40, -5], [31, -30], [18, -35], [10, -5], [8, 5], [-12, 5], [-17, 15]],
+    [[-9, 36], [-5, 48], [10, 55], [20, 70], [42, 65], [72, 72], [110, 71], [165, 63], [145, 44], [120, 32], [109, 21], [103, 4], [90, 22], [77, 7], [67, 24], [48, 29], [38, 17], [34, 35], [12, 44], [-9, 36]],
+    [[112, -22], [131, -12], [145, -15], [154, -28], [148, -38], [130, -32], [115, -35], [112, -22]],
+    [[-167, 65], [-125, 70], [-90, 70], [-56, 53], [-80, 28], [-86, 17], [-76, 9], [-100, 18], [-122, 40], [-130, 55], [-167, 65]],
+    [[-80, 9], [-63, 11], [-50, 1], [-35, -7], [-52, -30], [-68, -55], [-72, -22], [-80, 0], [-80, 9]],
+  ].map((outline) => outline.map(([lon, lat]) => {
+    const u = lon * Math.PI / 180, v = lat * Math.PI / 180;
+    return [Math.sin(u) * Math.cos(v), Math.sin(v), Math.cos(u) * Math.cos(v)];
+  }));
+
   function drawStairs(c, o) {
     const n = 4, x = o.x, w = o.w, hs = [];
     for (let j = 0; j < n; j++) hs.push(o.z0 + (o.z1 - o.z0) * (o.dir > 0 ? (j + 1) / n : (n - j) / n));
@@ -8838,7 +9287,7 @@
     flame(-6, 22, 6, '#ff7a2a'); flame(6, 20, 6, '#ff8f2e'); flame(0, 34, 8, '#ffa733'); flame(0, 24, 5, '#ffd45a'); flame(0, 13, 3, '#fff6cf');
   }
 
-  function drawDesk(c, o, a, t, dark) {
+  function drawDesk(c, o, a, t, dark, previewPixel) {
     const x = o.x, y = o.y, leg = LOOK ? LOOK.desk.leg : '#25282f';
     box(c, x + 0.12, y + 0.18, 0, 0.06, 0.7, 0.72, { base: leg, top: leg });
     box(c, x + 1.82, y + 0.18, 0, 0.06, 0.7, 0.72, { base: leg, top: leg });
@@ -8852,7 +9301,20 @@
     if (pc === 'dual' || pc === 'single') box(c, x + 0.6, y + 0.58, 0.785, 0.8, 0.2, 0.022, { base: '#2c2f38', top: '#3a3e49' });
     if (pc !== 'laptopmon') box(c, x + 1.5, y + 0.6, 0.785, 0.1, 0.15, 0.028, { base: '#2c2f38', top: '#3a3e49' });
     cyl(c, x + 1.78, y + 0.72, 0.79, 0.07, 0.14, o.mug, shade(o.mug, 0.2));
-    drawDeskProps(c, o, x, y, dark, pc);
+    const pixel = previewPixel ?? foundry();
+    drawDeskProps(c, o, x, y, dark, pc, pixel);
+    if (pixel) {
+      const lit = previewPixel || !Office.lightsOff;
+      // Keep the shade inside the back panel of the desk in the 3D atlas.
+      const [bx, by] = P(x + 1.82, y + 0.32, 0.8);
+      c.fillStyle = '#4c2530'; c.fillRect(bx - 5, by - 2, 10, 3);
+      c.fillStyle = '#e5a249'; c.fillRect(bx - 1.4, by - 23, 2.8, 22);
+      poly(c, [[bx - 10, by - 20], [bx - 5, by - 30], [bx + 5, by - 30], [bx + 10, by - 20]], lit ? '#ffcc52' : '#915136', '#5c2826', 1.6);
+      if (lit) {
+        lightPool(c, bx, by - 17, 14, 22, '#ffb222', 0.65);
+        c.fillStyle = '#ffffd3'; c.beginPath(); c.ellipse(bx, by - 19, 9, 3.2, 0, 0, Math.PI * 2); c.fill();
+      }
+    }
   }
   // the computer on a desk: two monitors (unset), one wide monitor, a laptop, or a laptop beside a monitor
   const PC_SCREENS = {
@@ -8882,7 +9344,7 @@
   }
 
   const DESK_PROPS = ['plant', 'papers', 'lamp', 'headphones', 'frame', 'figure', 'bottle', 'books'];
-  function drawDeskProps(c, o, x, y, dark, pc = 'dual') {
+  function drawDeskProps(c, o, x, y, dark, pc = 'dual', pixel = foundry()) {
     const h = hash(o.owner || `${x},${y}`);
     const left = DESK_PROPS[h % DESK_PROPS.length];
     const right = ['bottle', 'figure', 'frame', 'plant'][(h >> 4) % 4];
@@ -8899,8 +9361,8 @@
         default:
       }
     };
-    at(left, x + 0.3, y + 0.62);
-    at(right, x + 1.9, y + 0.42);
+    at(pixel && left === 'lamp' ? 'books' : left, x + 0.3, y + 0.62);
+    if (!pixel) at(right, x + 1.9, y + 0.42);
     if (h % 3 === 0 && pc === 'dual') { // sticky notes on the right monitor
       const F = southFace(x + 1.02, y + 0.35, 0.92, 0.76, 0.46);
       faceRect(c, F, 0.86, 0.72, 0.12, 0.2, '#ffd166'); faceRect(c, F, 0.86, 0.48, 0.12, 0.2, '#ff9ec4');
@@ -8988,8 +9450,11 @@
     // held open in front while walking: rise and fall with the steps like the body does
     const { pose } = ch.pose(), run = pose === 'run', walk = run || pose === 'walk';
     const bob = !L.sit && walk ? Math.abs(Math.sin(ch.t * (run ? 12 : 8))) * (run ? -3 : -1.2) * 1.14 : 0;
-    const k = L.sit ? 1.5 : 1, fx = { S: -5, E: 5, N: 5, W: -5 }[dir] * k, fy = { S: 2, E: 2, N: -2, W: -2 }[dir] * k;
-    const bx = px + fx, by = py - (L.sit ? 17 : 24) + fy + bob, facing = dir === 'S' || dir === 'E';
+    const figure = officeFigure(ch), design = actorDesign25(ch);
+    const width = design ? design.width * designScale25(figure) : figure ? FIGURE_W : 1;
+    const height = design ? design.height * designScale25(figure) : figure ? FIGURE_H : 1;
+    const k = (L.sit ? 1.5 : 1) * width, fx = { S: -5, E: 5, N: 5, W: -5 }[dir] * k, fy = { S: 2, E: 2, N: -2, W: -2 }[dir] * k;
+    const bx = px + fx, by = py - (L.sit ? 17 : 24) * height + fy + bob, facing = dir === 'S' || dir === 'E';
     // deck
     c.fillStyle = '#b9bfc8'; c.beginPath(); c.moveTo(bx - 8, by - 1.6); c.lineTo(bx + 8, by - 1.6); c.lineTo(bx + 8, by + 1.6); c.lineTo(bx - 8, by + 1.6); c.closePath(); c.fill();
     c.fillStyle = '#959ba4'; c.fillRect(bx - 8, by + 0.6, 16, 1);
@@ -9174,10 +9639,17 @@
       if (pose === 'sit') z = this.sitZ || 0;
       const [px, py] = PE(this.x, this.y, z);
       const L = this.lapPose ? this.lapPose() : null;
-      drawPerson(c, px, py, this.look, dir, pose, this.t, { ...opts, seed: this.seed, ring: this.ring, still: !this.o.q.breath, robot: this.robotForm(), tuck: !!L && !L.sit && !L.on });
+      const figure = officeFigure(this);
+      const design = actorDesign25(this);
+      drawPerson(c, px, py, this.look, dir, pose, this.t, { ...opts, design, figure, deskProfile: (figure || design) && this.mode === 'desk', pixel: figure && !this.o.in3d(), seed: this.seed, ring: this.ring, still: !this.o.q.breath, robot: this.robotForm(), tuck: !!L && !L.sit && !L.on });
       const m = this.morphAt();
       if (m >= 0) drawMorph(c, px, py, m, glowOf(this.look.shirt));
-      if (this.holding) { const side = (dir === 'S' || dir === 'W' ? -1 : 1) * (L && !L.sit && !L.on ? -1 : 1); drawCup(c, px + side * 9, py - (pose === 'sit' ? 21 : 26), this.holding.kind, this.holding.full); }
+      if (this.holding) {
+        const side = (dir === 'S' || dir === 'W' ? -1 : 1) * (L && !L.sit && !L.on ? -1 : 1);
+        const dx = design ? 9 * design.width * designScale25(figure) : figure ? 17 : 9;
+        const dy = design ? design.height * designScale25(figure) : figure ? FIGURE_H : 1;
+        drawCup(c, px + side * dx, py - (pose === 'sit' ? 21 : 26) * dy, this.holding.kind, this.holding.full);
+      }
       if (this.afterDraw) this.afterDraw(c);
     }
   }

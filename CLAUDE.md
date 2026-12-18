@@ -1,13 +1,13 @@
 # Deskside Office: ความรู้สำหรับ Claude (อ่านก่อนเริ่มงาน)
 
 ไฟล์นี้สรุปทุกอย่างที่ต้องรู้เพื่อทำงานต่อได้ทันทีโดยไม่ต้องมีแชทเก่า
-อัปเดตล่าสุด: 27 พ.ย. 2026 (แยกรายละเอียดไปไว้ใน docs/)
+อัปเดตล่าสุด: 17 ธ.ค. 2026 (เพิ่มผู้ให้บริการ AI หลายเจ้า, ขนาดไฟล์จริง)
 
 ## 1. โปรเจกต์นี้คืออะไร
 
 เว็บแอปที่รันในเครื่อง (Node.js + WebSocket) ซึ่งทำให้ Claude Code agent กลายเป็นตัวละครในออฟฟิศแบบ isometric 2.5D
 ผู้ใช้มีตัวละครของตัวเอง (ชื่อเริ่มต้น "หัวหน้า") เดินไปหาพนักงานเพื่อสั่งงานและคุย
-พนักงานแต่ละคนรัน `claude -p` เบื้องหลัง และแก้ไฟล์ในโฟลเดอร์โปรเจกต์บนเครื่องจริง
+พนักงานแต่ละคนรัน `claude -p` เบื้องหลัง (หรือ Codex / Gemini CLI / Ollama / Chat Completions API ตามที่เลือกต่อคน ดู `docs/providers.md`) และแก้ไฟล์ในโฟลเดอร์โปรเจกต์บนเครื่องจริง
 
 **ผู้ใช้หลัก**: developer ใช้ Windows และ Chrome ในการสื่อสารใช้ภาษาไทย
 - UI ทั้งหมดเป็นภาษาไทย ศัพท์เทคนิคใช้อังกฤษได้
@@ -25,8 +25,9 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 
 - **Windows**: `windows/install-shortcut.cmd` สร้างไอคอน, `Deskside Office.cmd` ดับเบิลคลิกเปิด, `windows/stop-background.cmd` ปิดงานเบื้องหลัง (รายละเอียดและข้อควรระวัง: `docs/windows.md`)
 - **ต้องใช้ Node 22 ขึ้นไป** เพราะ node-ical ต้องการ
-- **ตัวแปรระบบ**: `PORT` (4173), `HOST` (127.0.0.1), `REMOTE_PORT` (PORT+100), `OFFICE_CONFIG`, `OFFICE_DATA`, `CLAUDE_BIN`, `MOCK`, `CHROME_PATH`, `DESKSIDE_PORT`, `DESKSIDE_BROWSER=edge`, `AO_TTS_URL` (ทดสอบเสียง Azure กับ fake server)
-- **ไม่มี Claude Code** หรือส่ง `--mock`: เซิร์ฟเวอร์เข้าโหมดจำลอง ตอบแบบสุ่มพร้อม tag ครบ ใช้ทดสอบ flow ได้
+- **ตัวแปรระบบ**: `PORT` (4173), `HOST` (127.0.0.1), `REMOTE_PORT` (PORT+100), `OFFICE_CONFIG`, `OFFICE_DATA`, `CLAUDE_BIN`, `CODEX_BIN`, `GEMINI_BIN`, `OFFICE_AI_URL`, `OFFICE_KEY_*` (คีย์ API, ไม่ส่งต่อให้ CLI), `MOCK`, `CHROME_PATH`, `DESKSIDE_PORT`, `DESKSIDE_BROWSER=edge`, `AO_TTS_URL` (ทดสอบเสียง Azure กับ fake server)
+- **ส่ง `--mock`**: เซิร์ฟเวอร์เข้าโหมดจำลองทุกคน ตอบแบบสุ่มพร้อม tag ครบ ใช้ทดสอบ flow ได้ **ไม่มี Claude Code** แต่ไม่ได้สั่ง `--mock` = จำลองเฉพาะพนักงานที่ใช้ Claude ส่วน provider อื่นรันจริง
+- เทสต์ unit: `node scripts/providers.test.js`, `node scripts/model-list.test.js`, `node scripts/ai-accounts.test.js`
 
 **วิธีทดสอบที่ใช้มาตลอด**
 - Playwright + Chromium (`/opt/pw-browsers/...` ใน sandbox) ร่วมกับ `page.clock.install()` เพื่อควบคุมเวลา แล้วถ่ายภาพหน้าจอดูผล
@@ -42,8 +43,10 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `server.js` (~1500 บรรทัด) | HTTP + WebSocket, รัน claude CLI, tickets, meetings, delegation, projects, ปฏิทิน, การเข้าจากมือถือ |
+| `server.js` (~8700 บรรทัด) | HTTP + WebSocket, รัน claude CLI, tickets, meetings, delegation, projects, ปฏิทิน, การเข้าจากมือถือ |
 | `lib/permit-mcp.js` | MCP server (stdio, ไม่มี dependency) ที่ Claude Code เรียกผ่าน `--permission-prompt-tool mcp__office__ask` แล้ว POST ไป `/api/permit` รอหัวหน้าตอบ และเครื่องมือ `history` ให้ AI ค้นประวัติงานในออฟฟิศเอง (`/api/history`) กับ `code_map`/`code_search`/`code_impact` ให้ใช้แผนที่โค้ดเอง (`/api/code`) และ `worklog`/`worklog_edit` ให้จัด Log work (`/api/worklog`, แก้ต้องกดอนุญาต) และ `skill` เปิดคู่มือ skill ในเครื่องเมื่อจะใช้ (`/api/skill`, รายชื่อจาก `lib/skills.js`) ดู `docs/server.md` |
+| `lib/ai-accounts.js` | บัญชี AI: Sign in / Sign out / เพิ่ม / สลับบัญชีของ Claude Code และ Codex (โฟลเดอร์ต่อบัญชีใน `data/ai-accounts/` ผ่าน `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, ใส่ให้ทุกโปรแกรมผ่าน `childEnv()`) ดู `docs/providers.md` |
+| `lib/providers.js`, `lib/ai-http.js`, `lib/model-list.js` | ผู้ให้บริการ AI อื่นนอกจาก Claude (Codex, Gemini CLI, Ollama, Chat Completions API) รายชื่อโมเดลและ Effort ต่อโมเดล ปลายทางเพิ่มใน `data/ai-providers.json` ดู `docs/providers.md` |
 | `lib/changes.js` | สร้าง diff จาก Edit/MultiEdit/Write ของ agent (ใช้ `tool_use_result.structuredPatch` ถ้ามี) และย้อนการแก้แบบทั้งหมดหรือไม่แตะเลย |
 | `lib/servers.js`, `lib/srv-host.js` | รัน server ของแต่ละโปรเจกต์ (ปุ่ม server บนแถบบน) หลายตัวพร้อมกัน เช็กพอร์ตชน รอดการรีสตาร์ตตัวเอง ดู `docs/server.md` |
 | `lib/inbox.js` | สูตรอ่านรายการงานจากระบบอื่น (เว็บงานของบริษัท) และแปลงเป็นรายการในกล่องงานเข้า |
@@ -51,9 +54,9 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 | `lib/shots.js` | ถ่ายภาพหน้าเว็บก่อน/หลัง agent แก้ (Chrome headless + CDP, โปรไฟล์ `data/shot-chrome`, localhost เท่านั้น) เรียกผ่าน MCP `page_shot` ดู `docs/server.md` |
 | `lib/edge-tts.js` | เสียง Edge Natural ผ่านเซิร์ฟเวอร์ ไม่ต้องใช้ key (ช่องทางไม่เป็นทางการ อาจพังเมื่อ Microsoft เปลี่ยน ดู `docs/features.md`) |
 | `lib/calendar.js` | อ่าน ICS ของ Outlook ด้วย node-ical (รองรับ RRULE, EXDATE, RECURRENCE-ID, TZID แบบ Windows) |
-| `public/office.js` (~2500) | ตัววาดออฟฟิศ isometric ทั้งหมด (vector ไม่มีรูปภาพ) ตัวละคร การเดิน กล้อง มินิแมพ |
+| `public/office.js` (~10400) | ตัววาดออฟฟิศ isometric ทั้งหมด (vector ไม่มีรูปภาพ) ตัวละคร การเดิน กล้อง มินิแมพ |
 | `public/office3d.js` | มุมมอง 3D (three.js, โหลดเฉพาะตอนสลับเป็น 3D) ใช้ภาพวาด 2.5D ชุดเดิมเป็นพื้น ผนัง และการ์ด รายละเอียดใน `docs/office.md` "มุมมอง 3D" |
-| `public/app.js` (~1300) | UI: แชท, roster, tickets, meetings, feed, ปฏิทิน, ตั้งค่า, เสียง, มือถือ, ติดตั้ง PWA |
+| `public/app.js` (~12900) | UI: แชท, roster, tickets, meetings, feed, ปฏิทิน, ตั้งค่า, เสียง, มือถือ, ติดตั้ง PWA |
 | `public/index.html`, `style.css` | โครงหน้าและสไตล์ (dark navy, accent สีทอง #ffc845) |
 | `public/sw.js`, `manifest.webmanifest`, `icon*.png` | PWA (service worker แบบ passthrough + หน้าออฟไลน์) |
 | `site/index.html` | หน้าเว็บโปรเจกต์บน GitHub Pages (ไทย, dark) deploy ด้วย `.github/workflows/pages.yml` ซึ่งคัดลอกรูปจาก `.github/assets` และไอคอนเข้าไปตอน build ไม่อยู่ในตัวติดตั้ง |
@@ -70,6 +73,7 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 | ไฟล์ | เรื่อง |
 |---|---|
 | `docs/server.md` | **ฝั่งเซิร์ฟเวอร์: การรัน agent, tag, ระบบหลัก, ทีม, ช่องทางเข้า** — การรัน `claude -p`, tag ในคำตอบ, ประชุม, โปรเจกต์, Workspace/งานเสริม, ข้อความ WebSocket, อนุญาตสด, แผนก่อนลงมือ, ทำงานเป็นทีม (ถาม/QA/แบ่งงาน/สายงาน), รูปในแชท, คู่มือโปรเจกต์, snapshot, HTTP ของตัวเปิดแอป, อัปเดตตัวเอง, Tailscale, ปฏิทิน |
+| `docs/providers.md` | **ผู้ให้บริการ AI หลายเจ้า** — AI ของออฟฟิศ (`config.ai`, ถามตอนเปิดครั้งแรก, พนักงาน `ownAI`/ตามออฟฟิศ), Codex / Gemini CLI / Ollama / Chat Completions API ต่อพนักงาน, AI ส่วนกลางสำหรับงานข้อความ (`config.textAI`), สิ่งที่ปิดไว้สำหรับเจ้าอื่น (session, โควตา, diff/Undo, รูปแนบ) |
 | `docs/cost.md` | **ค่าใช้จ่าย แคช โควตา และโมเดล** — โควตา Claude, ขนาดบทสนทนา, สรุปแล้วเริ่มใหม่, ล้างบทสนทนาที่แคชหมด, ค่าใช้จ่ายจริงต่อรอบ, coldStart, โมเดลตามประเภทงาน, % โควตาต่อข้อความ, บอร์ดกฎ AI · ค่าใช้จ่าย (ถ้าเปลี่ยนกลไกเรื่องเงิน/แคช/โมเดล ต้องแก้การ์ดในบอร์ดด้วย) |
 | `docs/worklog.md` | **Log work** — บันทึกงานรายวัน ปฏิทิน แปล 2 ภาษา รวมเรื่องเดียวกัน ย้ายวัน ค้นหา |
 | `docs/hub.md` | **ศูนย์กลางระบบ (แผนที่โค้ด, 3D, ค้นโค้ด, ถาม AI, แก้โค้ดในแอป, Source Control, สั่ง Dev, โหมดมือ)** — ลูกโลกโฮโลแกรม, lib/brain.js, hub3d.js, handctl.js/handworker.js, ตรวจทีละเรื่อง, ผลกระทบก่อนอนุมัติ, Monaco editor, lib/git.js |

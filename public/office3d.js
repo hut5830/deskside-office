@@ -135,7 +135,10 @@ export function createView3D(O, K) {
   const ZK = ZU / (UPX * Math.cos(rad(ISO_ELEV)));    // one height unit, in tiles
   // a 2.5D px -> the point (tiles) at height z that the 2.5D view shows there
   const inv = (px, py, z) => { const d = px / HX, s = (py + z * ZU) / HY; return [(s + d) / 2, (s - d) / 2]; };
-  const formFromRec = (rec, type, o) => {
+  const formFromRec = (rec, type, finish) => {
+    // Leaves overlap the pot rim. Splitting them cuts across the foliage
+    // when seen from a low angle.
+    if (finish === 'warm' && type === 'plant') return null;
     return CARD_TYPES.has(type) ? cardFormOf(rec, type) : solidOf(rec, type);
   };
   // how high a panel at (x, y) on level el must reach for the top of a 2.5D rect
@@ -164,29 +167,43 @@ export function createView3D(O, K) {
     follow += (goal - follow) * (1 - Math.exp(-dt / (goal ? 0.55 : 0.9)));
     if (Math.abs(goal - follow) < 0.003) follow = goal;
   }
-  const sig3 = () => `${O.worldVer}|${O.look}|${Math.round(O.day.h)}|${O.weather}|${O.lightsOff ? 1 : 0}|${O.q.fx ? 1 : 0}|${O.qName}`;
+  const finish3 = () => O.scene === 'office' ? O.office3d : null;
+  const sig3 = () => `${O.worldVer}|${O.look}|${finish3()}|${Math.round(O.day.h)}|${O.weather}|${O.lightsOff ? 1 : 0}|${O.q.fx ? 1 : 0}|${O.qName}`;
+  const wantsAA = () => finish3() === 'warm' && O.qName !== 'saver';
+  let antialiased = false;
 
+  function createRenderer(antialias) {
+    const device = new THREE.WebGLRenderer({ alpha: true, antialias, powerPreference: 'default' });
+    device.setPixelRatio(1);
+    device.outputColorSpace = THREE.LinearSRGBColorSpace;
+    device.setClearColor(0x000000, 0);
+    return device;
+  }
+  function releaseRenderer(device) {
+    device.dispose(); device.forceContextLoss(); device.domElement.remove();
+  }
   function setup() {
-    cv = document.createElement('canvas');
+    antialiased = wantsAA();
+    renderer = createRenderer(antialiased);
+    cv = renderer.domElement;
     cv.className = 'office-3d';
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0';
-    O.canvas.before(cv);   // under the 2.5D canvas, which keeps the clicks and lies cleared (transparent) while 3D is on
-    renderer = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: false, powerPreference: 'default' });
-    renderer.setPixelRatio(1);
-    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // colours pass through untouched, blended like the 2.5D canvas
-    renderer.setClearColor(0x000000, 0);
+    O.canvas.before(cv);
     scene = new THREE.Scene();
     root = new THREE.Group();
     scene.add(root);
     camera = new THREE.PerspectiveCamera(ISO_FOV, 1, 1, 1000);
   }
+  function discardJob() {
+    if (job?.replacement) releaseRenderer(job.replacement);
+    job = null;
+  }
   function teardown() {
-    if (job) job = null;
+    discardJob();
     dropScene(built); built = null;
     for (const d of dyns.values()) dropDyn(d);
     dyns.clear();
-    if (renderer) { renderer.dispose(); renderer.forceContextLoss(); }
-    if (cv) cv.remove();
+    if (renderer) releaseRenderer(renderer);
     renderer = cv = scene = camera = root = null;
   }
 
@@ -206,12 +223,12 @@ export function createView3D(O, K) {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
 
   /* ---------------- building the scene (a generator: pump() runs it a few ms per frame) ---------------- */
-  function* make(sig) {
+  function* make(sig, finish, device) {
     K.bind();
     const w = O.world, kq = TEX_K[O.qName] || TEX_K.balanced;
     // close to the 2.5D view's own scale: use that, so the sprites and lettering it has already made are reused
     const k = O.scale > kq * 0.75 && O.scale < kq * 1.3 ? O.scale : kq;
-    const maxTex = Math.min(8192, renderer.capabilities.maxTextureSize);
+    const maxTex = Math.min(8192, device.capabilities.maxTextureSize);
     const ctx = { office: O, t: 0, dark: O.day.dark };
     const shapes = new Map();   // object -> its real shape (or null: a card)
 
@@ -303,7 +320,7 @@ export function createView3D(O, K) {
       const learn = it.o && !it.geo && !FLAT_TYPES.has(it.o.type) && !shapes.has(it.o);
       try {
         K.bind();
-        if (learn) shapes.set(it.o, formFromRec(K.record(() => it.draw(g, ctx)), it.o.type, it.o));
+        if (learn) shapes.set(it.o, formFromRec(K.record(() => it.draw(g, ctx)), it.o.type, finish));
         else it.draw(g, ctx);
       } catch (e) { O.report(e, '3d item'); }
       g.restore();
@@ -354,20 +371,24 @@ export function createView3D(O, K) {
     yield;
     // 6. the textures go up to the GPU one per frame (a first frame with all of them at once would stall)
     base.tex = canvasTex(baseCv, true);
-    if (renderer.initTexture) renderer.initTexture(base.tex);
+    if (device.initTexture) device.initTexture(base.tex);
     yield 'floor upload';
-    for (const po of pageObjs) { if (renderer.initTexture) renderer.initTexture(po.tex); yield 'page upload'; }
+    for (const po of pageObjs) { if (device.initTexture) device.initTexture(po.tex); yield 'page upload'; }
     base.mesh = new THREE.Mesh(base.geo, new THREE.MeshBasicMaterial({ map: base.tex, side: THREE.DoubleSide }));
     if (ground) {
       ground.tex = canvasTex(ground.cv, true);
-      if (renderer.initTexture) renderer.initTexture(ground.tex);
+      if (device.initTexture) device.initTexture(ground.tex);
       yield 'ground upload';
       // see-through where the plinth fades out below; depth-tested, so the floor above hides the part under the building
       ground.mesh = new THREE.Mesh(ground.geo, new THREE.MeshBasicMaterial({ map: ground.tex, transparent: true, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }));
       ground.mesh.renderOrder = -1;
+      if (finish === 'warm') {
+        ground.bamboo = bambooMesh(gi);
+        ground.mesh.add(ground.bamboo);
+      }
     }
-    return { sig, k, shapes, base, ground, st, keys: Float64Array.from(st.map((e) => e.key)), pages: pageObjs, masks, yaw: null, world: w };
+    return { sig, finish, k, shapes, base, ground, st, keys: Float64Array.from(st.map((e) => e.key)), pages: pageObjs, masks, yaw: null, world: w };
   }
   // the garden's ground and the two faces of its plinth (south, east), with the ground picture on them
   function groundGeometry(gi, uvOf) {
@@ -382,8 +403,42 @@ export function createView3D(O, K) {
     geo.setIndex(idx);
     return geo;
   }
+  // A single mesh for the two banks of bamboo. The ground texture is
+  // horizontal, so painting the grove there would flatten it as we orbit.
+  function bambooMesh({ x0, y0, x1, y1, z }) {
+    const pos = [], rgb = [];
+    let seed = 379;
+    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    const tri = (a, b, c, col) => { pos.push(...a, ...b, ...c); rgb.push(...col, ...col, ...col); };
+    const stalk = (x, y) => {
+      const h = (3.55 + random() * 1.6) * ZK, base = z * ZK, top = h + base;
+      const r = 0.047 + random() * 0.028;
+      const ring = (i, at) => [x + Math.cos(i * Math.PI / 2) * r, at, y + Math.sin(i * Math.PI / 2) * r];
+      for (let i = 0; i < 4; i++) {
+        const color = i === 0 ? [0.61, 0.68, 0.21] : [0.22, 0.38, 0.14];
+        tri(ring(i, base), ring(i + 1, base), ring(i, top), color);
+        tri(ring(i + 1, base), ring(i + 1, top), ring(i, top), color);
+      }
+      for (let i = 0; i < 12; i++) {
+        const angle = random() * Math.PI * 2, dx = Math.cos(angle), dy = Math.sin(angle);
+        const a = top - random() * 0.98, l = 0.32 + random() * 0.43;
+        const color = [0.23 + random() * 0.34, 0.38 + random() * 0.25, 0.16];
+        const tip = [x + dx * l, a - random() * 0.3, y + dy * l];
+        const mid = (s) => [x + dx * l / 2 + dy * s, a + 0.1 + s, y + dy * l / 2 - dx * s];
+        tri([x, a, y], mid(0.065), mid(-0.065), color);
+        tri(mid(-0.065), mid(0.065), tip, color);
+      }
+    };
+    for (let x = x0; x < x1; x += 0.29) stalk(x, y0 + 0.3 + random() * 1.4);
+    for (let y = y0; y < y1; y += 0.29) stalk(x0 + 0.3 + random() * 1.4, y);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+    return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  }
   function dropScene(s) {
     if (!s) return;
+    if (s.ground?.bamboo) { s.ground.bamboo.geometry.dispose(); s.ground.bamboo.material.dispose(); }
     if (s.ground) { if (s.ground.mesh) { root && root.remove(s.ground.mesh); s.ground.mesh.material.dispose(); } s.ground.geo.dispose(); if (s.ground.tex) s.ground.tex.dispose(); s.ground.cv.width = s.ground.cv.height = 0; }
     if (s.base.mesh) { root && root.remove(s.base.mesh); s.base.mesh.material.dispose(); }
     s.base.geo.dispose(); if (s.base.tex) s.base.tex.dispose();
@@ -575,7 +630,7 @@ export function createView3D(O, K) {
       g.setTransform(d.kd, 0, 0, d.kd, 1 - r.x * d.kd, 1 - r.y * d.kd); g.lineJoin = 'round'; g.lineCap = 'round';
       try {
         K.bind();
-        if (learn) { built.shapes.set(it.o, formFromRec(K.record(() => it.draw(g, ctx)), it.o.type, it.o)); d.state = null; }   // drawn again next frame, on its shape
+        if (learn) { built.shapes.set(it.o, formFromRec(K.record(() => it.draw(g, ctx)), it.o.type, built.finish)); d.state = null; }   // drawn again next frame, on its shape
         else it.draw(g, ctx);
       } catch (e) { O.report(e, '3d ' + it.id); }
       d.tex.needsUpdate = true;
@@ -598,7 +653,7 @@ export function createView3D(O, K) {
       d.geo.setDrawRange(0, n * 6);
       d.geo.attributes.position.needsUpdate = true; d.geo.attributes.uv.needsUpdate = true;
     }
-    e.rect = r; e.actor = !!it.actor;
+    e.rect = r; e.actor = !!it.actor; e.figure = it.figure;
     return changed;
   }
 
@@ -606,8 +661,12 @@ export function createView3D(O, K) {
   function camState() {
     const W = O.canvas.width, H = O.canvas.height, s2 = O.scale || 1, t = ease(m);
     const [tx, ty] = inv((W / 2 - O.tx) / s2, (H / 2 - O.ty) / s2, 0);   // the floor point in the middle of the screen
-    const fov = lerp(ISO_FOV, DOWN.fov, t), yaw = ISO_YAW + user.yaw * t;
-    let elev = lerp(ISO_ELEV, user.elev, t), d = H / (s2 * UPX) / (2 * Math.tan(rad(fov) / 2));   // keeps the 2.5D framing at that point
+    // Keep the near side of the diorama in frame at "whole office".
+    // Ease back into the regular perspective as the user zooms or walks.
+    const overview = built.finish === 'warm'
+      ? ease(clamp(2 - O.zoom, 0, 1)) * (1 - ease(follow)) : 0;
+    const fov = lerp(ISO_FOV, lerp(DOWN.fov, 9, overview), t), yaw = ISO_YAW + user.yaw * t;
+    let elev = lerp(ISO_ELEV, user.elev + (ISO_ELEV - DOWN.elev) * overview, t), d = H / (s2 * UPX) / (2 * Math.tan(rad(fov) / 2));   // keeps the 2.5D framing at that point
     let cx = tx, cy = ty, cz = 0;
     const f = ease(follow) * t, p = O.player;
     if (f > 0 && p) {   // walking: look at you from lower and closer
@@ -646,13 +705,14 @@ export function createView3D(O, K) {
     placeCamera(c);
     if (built.yaw == null || Math.abs(built.yaw - c.yaw) > 0.01) placeStatics(built, c.yaw);
     // night: the 2.5D view darkens the screen with a layer; here the same colour is mixed into the scene
-    const lightsOff = !!O.lightsOff && O.scene !== 'village', dk = lightsOff ? Math.max(O.day.dark, 0.8) : O.day.dark, a = (lightsOff ? 0.66 : 0.45) * dk;
+    const lightsOff = !!O.lightsOff && O.scene !== 'village', dk = lightsOff ? Math.max(O.day.dark, 0.8) : O.day.dark, a = O.nightOpacity(lightsOff, dk);
     const tc = [1 - a + a * (16 / 255), 1 - a + a * (18 / 255), 1 - a + a * (52 / 255)], ts = tc.map((v) => v.toFixed(3)).join();
     let dirty = ts !== tintSig;
     if (dirty) {
       tintSig = ts;
       built.base.mesh.material.color.setRGB(...tc);
       if (built.ground) built.ground.mesh.material.color.setRGB(...tc);
+      if (built.ground?.bamboo) built.ground.bamboo.material.color.setRGB(...tc);
       for (const p of built.pages) p.mat.color.setRGB(...tc);
     }
     // people and animated things: redrawn only when their state changes, then put in the 2.5D order among the furniture
@@ -692,7 +752,7 @@ export function createView3D(O, K) {
     built.pages.forEach((po, p) => { for (let j = used[p]; j < po.pool.length; j++) po.pool[j].visible = false; });
     const sig = `${c.W},${c.H},${c.tx.toFixed(4)},${c.ty.toFixed(4)},${c.d.toFixed(4)},${c.fov.toFixed(3)},${c.elev.toFixed(3)},${c.yaw.toFixed(3)},${order}`;
     if (sig !== lastSig) { lastSig = sig; dirty = true; pickCache = null; }
-    if (dirty || frameNo < 3) renderer.render(scene, camera);
+    if (dirty || frameNo < 3) { pickCache = null; renderer.render(scene, camera); }
   }
 
   /* ---------------- going in and out ---------------- */
@@ -700,30 +760,47 @@ export function createView3D(O, K) {
     if (want && !renderer) setup();
     if (!renderer) return;
     const stale = !built || built.sig !== sig3() || built.world !== O.world;
-    if (want && stale && !job) job = { sig: sig3(), gen: null, t0: performance.now(), steps: 0, stage: 'start' };
+    if (want && stale && !job) job = { sig: sig3(), finish: finish3(), aa: wantsAA(), gen: null, t0: performance.now(), steps: 0, stage: 'start' };
     if (job) {
       const t0 = sliceT0 = performance.now();
       try {
-        if (!job.gen) job.gen = make(job.sig);
+        if (!job.gen) {
+          // WebGL fixes antialiasing when the context is created. Keep the
+          // current scene visible until the replacement has uploaded its maps.
+          if (job.aa !== antialiased) job.replacement = createRenderer(job.aa);
+          job.gen = make(job.sig, job.finish, job.replacement || renderer);
+        }
         for (;;) {
           const s0 = performance.now();
-          const r = job.gen.next();
+          const r = K.withOfficeFinish(job.finish, () => job.gen.next());
           const sd = performance.now() - s0;
           job.steps++; if (!r.done) job.stage = r.value || job.stage;
           if (sd > 10) { api.slow.push([r.value && r.value.sig ? 'done' : r.value, Math.round(sd)]); if (api.slow.length > 20) api.slow.shift(); }
           if (r.done) {
-            const old = built;
+            if (job.finish !== finish3() || job.aa !== wantsAA() || r.value.world !== O.world) {
+              dropScene(r.value); discardJob(); O.wake(); break;
+            }
+            dropScene(built);
+            if (job.replacement) {
+              for (const d of dyns.values()) dropDyn(d);
+              dyns.clear();
+              const next = job.replacement.domElement;
+              next.className = cv.className; next.style.cssText = cv.style.cssText;
+              cv.replaceWith(next);
+              releaseRenderer(renderer);
+              renderer = job.replacement; cv = next; antialiased = job.aa;
+            }
             built = r.value; job = null;
             root.add(built.base.mesh);
+            cv.style.filter = built.finish === 'warm' ? 'saturate(1.16) contrast(1.06)' : '';
             if (built.ground) root.add(built.ground.mesh);
-            dropScene(old);
             for (const d of dyns.values()) d.state = null;   // redraw people for the new light
             tintSig = ''; lastSig = '';
             break;
           }
           if (performance.now() - t0 > SLICE_MS) break;
         }
-      } catch (e) { job = null; O.report(e, '3d build'); if (!api.on) { want = false; O.viewMode = '2.5d'; if (O.onView) O.onView('2.5d', e); teardown(); } }
+      } catch (e) { discardJob(); O.report(e, '3d build'); if (!api.on) { want = false; O.viewMode = '2.5d'; if (O.onView) O.onView('2.5d', e); teardown(); } }
     }
     if (want && !api.on && built && !job) start();
   }
@@ -847,11 +924,14 @@ export function createView3D(O, K) {
       let best = -1;
       for (const dd of dyns.values()) {
         const e2 = dd.e;
-        if (!e2.actor || !dd.mesh.visible || e2.after <= top || e2.after < best) continue;
+        if (!e2.actor || !dd.mesh.visible || e2.after <= top || dd.mesh.renderOrder < best) continue;
         const hit = onCard(e2.card);
         if (!hit) continue;
         const [fx, fy] = P(...e2.card.at);
-        if (Math.abs(hit[0] - fx) < 16 && hit[1] > fy - 80 && hit[1] < fy + 8) { best = e2.after; v = hit; }
+        if (e2.figure ? O.figureHit(e2.figure, hit[0] - fx, hit[1] - fy) : Math.abs(hit[0] - fx) < 16 && hit[1] > fy - 80 && hit[1] < fy + 8) {
+          best = dd.mesh.renderOrder; v = hit;
+          if (e2.figure) v.agentId = e2.figure.id;
+        }
       }
     }
     if (!v) {
@@ -934,11 +1014,12 @@ export function createView3D(O, K) {
     },
     leave(instant) {
       want = false;
-      if (!api.on) { job = null; teardown(); return; }
+      if (!api.on) { teardown(); return; }
       if (starting) return;   // the fade-in ends by going back up
       go(0, instant ? 0.001 : LEAVE_S);
     },
     pump, frame, project, pick, drawFx,
+    get finish() { return built?.finish ?? finish3(); },
     shapes(type) { return built ? [...built.shapes].filter(([ob]) => !type || ob.type === type).map(([ob, s]) => ({ type: ob.type, x: ob.x, y: ob.y, w: ob.w, d: ob.d, s })) : []; },   // for checking
     busy() { return !!job || (api.on && (m !== mGoal || starting || !!orbit || !!twist || (follow > 0 && follow < 1) || performance.now() < fadeUntil)); },
     get follow() { return followOn; },

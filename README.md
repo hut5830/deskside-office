@@ -97,10 +97,11 @@ npm start          # http://localhost:4173
 ### 2. Your first task
 
 1. **Set a PIN** (4–6 digits). It unlocks the office on every device.
-2. **Add your project:** click the project name at the top left, then **เพิ่มโปรเจกต์** (add project), and choose its folder.
-3. **Create a task:** click **งานใหม่** (new task) and pick who does it. Or click a teammate and just type.
-4. **Approve the plan.** New tasks start with a plan, before any file is touched.
-5. **Review.** Click **รอคุณตรวจ** (waiting for you) at the top left, read the diff, and approve or send it back.
+2. **Choose the AI** the team runs on: Claude, ChatGPT (Codex CLI), Gemini CLI, Ollama or a chat-completions API, then a model. Change it later in Settings → **โมเดลและค่าใช้จ่าย**, or per teammate.
+3. **Add your project:** click the project name at the top left, then **เพิ่มโปรเจกต์** (add project), and choose its folder.
+4. **Create a task:** click **งานใหม่** (new task) and pick who does it. Or click a teammate and just type.
+5. **Approve the plan.** New tasks start with a plan, before any file is touched.
+6. **Review.** Click **รอคุณตรวจ** (waiting for you) at the top left, read the diff, and approve or send it back.
 
 Walk with `W A S D` or click, `E` to talk, `F` to see the diff, `Ctrl+K` to find anything, `?` for all keys.
 

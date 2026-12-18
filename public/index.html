@@ -150,7 +150,7 @@
           <div class="chat-more" id="chatMore" hidden>
             <div class="more-head"><span id="chatRole"></span><span class="chat-stats" id="chatStats"></span></div>
             <div class="chat-brain">
-              <label>โมเดล<select id="chatModel"></select></label>
+              <label><span id="chatProvider">โมเดล</span><select id="chatModel"></select></label>
               <label>Effort<select id="chatEffort"></select></label>
               <label id="chatTestRow" hidden title="แยกทีละงาน: งานทดสอบแต่ละงานเริ่มบทสนทนาใหม่ ใช้ Sonnet">โหมด<select id="chatTest"><option value="">ปกติ</option><option value="1">แยกทีละงาน</option></select></label>
             </div>
@@ -308,11 +308,14 @@
         <section class="ag-sec">
           <h4><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg></i>สมอง AI</h4>
           <div class="grid2">
+            <label>ผู้ให้บริการ AI<select name="provider"></select></label>
             <label>โมเดล<select name="model"></select></label>
+            <label hidden>สิทธิ์ทำงาน<select name="providerWrite"><option value="">อ่านอย่างเดียว</option><option value="1">ขอแก้ไฟล์เป็นรายรอบ</option></select></label>
             <label>Effort<select name="effort"></select></label>
             <label class="ag-test" hidden title="แยกทีละงาน: งานทดสอบแต่ละงานเริ่มบทสนทนาใหม่ ใช้ Sonnet">โหมด<select name="testMode"><option value="">ปกติ</option><option value="1">แยกทีละงาน</option></select></label>
           </div>
-          <label class="custom-model" hidden>ชื่อโมเดล<input name="modelCustom" placeholder="เช่น claude-sonnet-5-5"></label>
+          <label class="custom-model" hidden>ชื่อโมเดล<input name="modelCustom" maxlength="80" placeholder="ชื่อโมเดลตาม CLI หรือ API"></label>
+          <p id="providerNote" class="hint" hidden></p>
         </section>
 
         <section class="ag-sec ag-job">
@@ -478,6 +481,35 @@
   </dialog>
 
   <!-- ticket -->
+  <!-- the office AI, asked once when none has been chosen -->
+  <dialog id="aiFirstDialog" class="ai-first" aria-labelledby="aiFirstTitle">
+    <form id="aiFirstForm" autocomplete="off">
+      <div class="af-head">
+        <span class="af-hero" id="aiFirstHero"></span>
+        <div><h2 id="aiFirstTitle">เลือก AI ให้ทีม</h2><p>พนักงานทุกคนจะใช้ตัวนี้ เปลี่ยนภายหลังหรือตั้งแยกรายคนได้ในตั้งค่า</p></div>
+      </div>
+      <div class="ai-pick vendors" id="aiFirstPick" role="radiogroup" aria-labelledby="aiFirstTitle"></div>
+      <div class="af-panel" id="aiFirstPanel" hidden>
+        <div class="ai-via" id="aiFirstVia" role="radiogroup" aria-label="วิธีเชื่อมต่อ" hidden></div>
+        <div class="ai-gate" id="aiFirstGate"></div>
+        <div class="ai-model" id="aiFirstModel">
+          <div class="grid2">
+            <label>โมเดล<select name="model"></select></label>
+            <label>Effort<select name="effort"></select></label>
+          </div>
+          <label hidden>ชื่อโมเดล<input name="modelCustom" maxlength="80" autocomplete="off" placeholder="ชื่อโมเดลตาม CLI หรือ API"></label>
+          <label hidden>สิทธิ์ทำงาน<select name="write"><option value="">อ่านอย่างเดียว</option><option value="1">ขอแก้ไฟล์เป็นรายรอบ</option></select></label>
+          <p class="hint" id="aiFirstNote"></p>
+        </div>
+      </div>
+      <div class="dlg-actions">
+        <span class="af-foot">ออฟฟิศไม่เห็นรหัสผ่าน การ Sign in ทำในหน้าต่างของ CLI แต่ละตัว</span>
+        <span class="spacer"></span>
+        <button type="submit" class="btn af-go">เริ่มใช้</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="ticketDialog">
     <form id="ticketForm" autocomplete="off">
       <div class="dlg-head"><h2 id="ticketDlgTitle">งานใหม่</h2></div>
@@ -642,12 +674,43 @@
       </section>
 
       <section class="set-sec" data-sec="model" data-group="พนักงาน AI" data-icon="🧠" data-title="โมเดลและค่าใช้จ่าย" data-desc="ค่าเริ่มต้นที่ทุกคนใช้ ตั้งแยกรายคนได้ในแชท (ปุ่ม ⋯)">
+        <div class="set-card" id="aiAccCard">
+          <div class="set-card-h">บัญชี AI</div>
+          <p class="set-hint">Sign in เปิดหน้าต่างของ CLI ตัวนั้นแล้วต่อในเบราว์เซอร์ ออฟฟิศไม่เห็นรหัสผ่าน เพิ่มได้หลายบัญชี แต่ละตัวใช้ทีละบัญชี สลับได้ตลอด</p>
+          <div class="acc-list" id="aiAccList"></div>
+        </div>
+        <div class="set-card" id="officeAiCard">
+          <div class="set-card-h">AI ของออฟฟิศ</div>
+          <div class="ai-pick vendors" id="officeAiPick" role="radiogroup" aria-label="AI ของออฟฟิศ"></div>
+          <div class="af-panel" id="officeAiPanel" hidden>
+            <div class="ai-via" id="officeAiVia" role="radiogroup" aria-label="วิธีเชื่อมต่อ" hidden></div>
+            <div class="ai-gate" id="officeAiGate"></div>
+            <div class="ai-model" id="officeAiModel">
+              <div class="grid2">
+                <label>โมเดล<select name="officeModel"></select></label>
+                <label>Effort<select name="officeEffort"></select></label>
+              </div>
+              <label hidden>ชื่อโมเดล<input name="officeCustom" maxlength="80" autocomplete="off"></label>
+              <label hidden>สิทธิ์ทำงาน<select name="officeWrite"><option value="">อ่านอย่างเดียว</option><option value="1">ขอแก้ไฟล์เป็นรายรอบ</option></select></label>
+              <p class="hint" id="officeAiNote"></p>
+            </div>
+          </div>
+        </div>
         <div class="set-card">
           <div class="grid2">
-            <label>โมเดลเริ่มต้น<select name="model"></select></label>
-            <label>Effort เริ่มต้น<select name="effort"></select></label>
+            <label>โมเดลเริ่มต้นของ Claude<select name="model"></select></label>
+            <label>Effort เริ่มต้นของ Claude<select name="effort"></select></label>
           </div>
           <label class="custom-model" hidden>ชื่อโมเดล<input name="modelCustom" placeholder="เช่น claude-sonnet-5-5"></label>
+        </div>
+        <div class="set-card" id="textAiCard">
+          <label>AI สำหรับงานข้อความส่วนกลาง<select name="textProvider"></select></label>
+          <div class="grid2">
+            <label>โมเดล<select name="textModel"></select></label>
+            <label>Effort<select name="textEffort"></select></label>
+          </div>
+          <label hidden>ชื่อโมเดล<input name="textCustom" maxlength="80" autocomplete="off"></label>
+          <p class="hint">ใช้กับการเขียนหน้าที่พนักงาน แบ่งงานจากเว็บ จัดกลุ่มและแปล Log work รวมทั้งร่างข้อความ commit ข้อมูลที่เกี่ยวข้องรวมถึง diff และเนื้อหาจากเว็บจะส่งไปยังบริการที่เลือก</p>
         </div>
         <div class="set-card">
           <div class="grid2">
@@ -837,6 +900,32 @@
       </section>
 
       <section class="set-sec" data-sec="display" data-group="เครื่องนี้" data-icon="🖥️" data-title="การแสดงผล" data-desc="ความลื่นของภาพและบรรยากาศ บันทึกแยกต่อเครื่อง">
+        <div class="set-card">
+          <b id="office25Title">ภาพออฟฟิศ 2.5D</b>
+          <div id="office25" class="style-options25" role="radiogroup" aria-labelledby="office25Title" aria-describedby="office25Note">
+            <label><input type="radio" name="office25Style" value="original"><canvas width="448" height="252" aria-hidden="true"></canvas><span>แบบเดิม</span></label>
+            <label><input type="radio" name="office25Style" value="pixel"><canvas width="224" height="126" aria-hidden="true"></canvas><span>พิกเซล · แสงอุ่น</span></label>
+          </div>
+          <p class="field-note" id="office25Note">เปลี่ยนเฉพาะภาพห้องและเฟอร์นิเจอร์ในมุมมอง 2.5D บนเครื่องนี้ ผังห้อง ตัวละคร และมุมมอง 3D คงเดิม</p>
+        </div>
+        <div class="set-card">
+          <b id="office3dTitle">ภาพออฟฟิศ 3D</b>
+          <div id="office3d" class="style-options25" role="radiogroup" aria-labelledby="office3dTitle" aria-describedby="office3dNote">
+            <label><input type="radio" name="office3dStyle" value="original"><canvas width="448" height="252" aria-hidden="true"></canvas><span>แบบเดิม</span></label>
+            <label><input type="radio" name="office3dStyle" value="warm"><canvas width="448" height="252" aria-hidden="true"></canvas><span>แบบใหม่ · แสงอุ่น</span></label>
+          </div>
+          <p class="field-note" id="office3dNote">ใช้เฉพาะมุมมอง 3D บนเครื่องนี้ เลือกแยกจาก 2.5D ได้โดยไม่เปลี่ยนผังห้องและตัวละคร</p>
+        </div>
+        <details class="set-card">
+          <summary id="character25Title">สไตล์ตัวละคร 2.5D</summary>
+          <div id="character25" class="style-options25" role="radiogroup" aria-labelledby="character25Title" aria-describedby="character25Note">
+            <label><input type="radio" name="character25Style" value="original" checked><canvas width="180" height="224" aria-hidden="true"></canvas><span>แบบเดิม</span></label>
+            <label><input type="radio" name="character25Style" value="mochi"><canvas width="180" height="224" aria-hidden="true"></canvas><span>Mochi</span></label>
+            <label><input type="radio" name="character25Style" value="ink"><canvas width="180" height="224" aria-hidden="true"></canvas><span>Ink</span></label>
+            <label><input type="radio" name="character25Style" value="block"><canvas width="180" height="224" aria-hidden="true"></canvas><span>Block</span></label>
+          </div>
+          <p class="field-note" id="character25Note">ใช้กับตัวละครคนในมุมมอง 2.5D บนเครื่องนี้เท่านั้น แบบเดิมจะใช้สไตล์ที่ตั้งไว้ทั้งออฟฟิศ</p>
+        </details>
         <div class="set-card">
           <label>โหมด
             <select name="quality">

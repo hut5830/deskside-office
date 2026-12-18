@@ -31,6 +31,7 @@ const { createUpdater } = require('./lib/update');
 const { createMail } = require('./lib/mail');
 const I18N = require('./public/i18n.js');
 const { splitTests } = require('./lib/testsplit');
+const ai = require('./lib/providers');
 const { scanSkills, findSkill, skillNames, skillFile } = require('./lib/skills');
 // auto = only when the run needs it, all = every run (as before 13 Dec 2026), off = never
 const REACH_MODES = ['auto', 'all', 'off'];
@@ -50,6 +51,18 @@ const HOST = process.env.HOST || '127.0.0.1';
 const CONFIG_PATH = path.resolve(process.env.OFFICE_CONFIG || path.join(ROOT, 'office.config.json'));
 const CONFIG_DIR = path.dirname(CONFIG_PATH);
 const DATA_DIR = path.resolve(process.env.OFFICE_DATA || path.join(ROOT, 'data'));
+const aiFile = path.join(DATA_DIR, 'ai-providers.json');
+const aiSettings = fs.existsSync(aiFile) ? JSON.parse(fs.readFileSync(aiFile, 'utf8')) : {};
+for (const [id, profile] of Object.entries(aiSettings.providers || {})) ai.register(id, profile);
+function textSettings(value) {
+  if (!value) return null;
+  const { provider, effort = '' } = value;
+  const model = String(value.model || '').trim();
+  if (!ai.isHttp(provider)) throw Error('เลือก API สำหรับงานข้อความส่วนกลาง');
+  ai.validate(provider, model);
+  modelList.validate(provider, model, effort);
+  return { provider, model, effort };
+}
 // now playing on this PC (Spotify, YouTube Music, …) for the chip in the status row; runs while a page is open
 const media = createMedia({ root: __dirname, dataDir: DATA_DIR, onChange: (m) => broadcast({ t: 'media', m }) });
 // new versions from GitHub Releases (lib/update.js): the installed app updates itself once no one is working
@@ -104,7 +117,13 @@ const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
 // what the office's own settings leave out of the agents' and tests' environment: a dev server an agent starts
 // (npm run dev, nest start) would otherwise pick up PORT and take the office's port
 const OWN_ENV = ['PORT', 'HOST', 'REMOTE_PORT', 'OFFICE_CONFIG', 'OFFICE_DATA', 'CLAUDE_BIN', 'MOCK'];
-const childEnv = (extra = {}) => { const e = { ...process.env, ...extra }; for (const k of OWN_ENV) delete e[k]; return e; };
+// the active account of each AI CLI (lib/ai-accounts.js) goes to every program the office starts
+let accountEnv = () => ({});
+const childEnv = (extra = {}) => {
+  const e = { ...process.env, ...accountEnv(), ...extra };
+  for (const k of Object.keys(e)) if (OWN_ENV.includes(k) || /^OFFICE_KEY_/i.test(k)) delete e[k];
+  return e;
+};
 const IS_WIN = process.platform === 'win32';
 const MAX_LOG = 300;
 const MAX_TASKS = 400;
@@ -120,7 +139,18 @@ const GUIDE_FILE = 'CLAUDE.md', MAX_GUIDE = 200 * 1024;
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write']);
 const MAX_DELEGATION_DEPTH = 3;
 const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
-const EFFORTS = ['', 'low', 'medium', 'high', 'max'];
+const EFFORTS = ['', ...ai.catalog.claude.efforts];
+const CLI_BIN = { claude: CLAUDE_BIN, codex: process.env.CODEX_BIN || 'codex', gemini: process.env.GEMINI_BIN || 'gemini' };
+const modelList = require('./lib/model-list').createModelList((provider, args, cwd) => ai.launchCli(CLI_BIN[provider], args, cwd, childEnv()), killTree);
+// sign in, sign out and switch between accounts of each AI (settings → โมเดลและค่าใช้จ่าย → บัญชี AI); local page only
+const accounts = require('./lib/ai-accounts').createAccounts({
+  dataDir: DATA_DIR,
+  launch: (provider, args, env) => ai.launchCli(CLI_BIN[provider], args, os.tmpdir(), childEnv(env)),
+  resolve: (provider) => ai.resolveCli(CLI_BIN[provider], childEnv()),
+  kill: (c) => killTree(c),
+  onChange: () => { if (wss) for (const ws of wss.clients) if (ws.isLocal) send(ws, { t: 'ai-accounts', accounts: accounts.pub() }); },
+});
+accountEnv = accounts.env;
 const MODEL_RE = /^[\w.:\-[\]]{0,80}$/;
 const CHAR_STYLES = ['normal', 'chibi', 'formal', 'anime', 'film'];
 const OFFICE_LOOKS = ['canopy', 'waterline', 'foundry', 'lantern', 'classic'];
@@ -365,12 +395,27 @@ function normalizeConfig(c) {
   c.player.look = cleanLook(c.player.look, { skin: '#f0c49b', hair: '#1e1a22', shirt: '#2f3a5f', hairStyle: 'short', acc: 'none' });
   c.rooms = Array.isArray(c.rooms) && c.rooms.length ? c.rooms : [{ id: 'team', name: 'ทีม', color: '#5b8def' }];
   c.agents = Array.isArray(c.agents) ? c.agents : [];
+  if (c.ai && (typeof c.ai !== 'object' || typeof c.ai.provider !== 'string')) delete c.ai;
+  // A removed profile must not silently route its data to a different provider.
+  for (const id of [c.textAI?.provider, c.ai?.provider, ...c.agents.map(a => a.provider)]) {
+    if (id && /^[a-z][a-z0-9_-]{0,39}$/.test(id) && !(id in ai.catalog)) {
+      ai.catalog[id] = { label: id + ' (ไม่พบการตั้งค่า API)', efforts: [], missing: true, http: true };
+    }
+  }
   for (const a of c.agents) {
     a.look = cleanLook(a.look);
     if (!c.rooms.some((r) => r.id === a.room)) a.room = c.rooms[0].id;
     a.canDelegate = !!a.canDelegate;
-    if (!MODEL_RE.test(a.model || '')) a.model = '';
-    if (!EFFORTS.includes(a.effort || '')) a.effort = '';
+    // ownAI false = the agent runs on the office AI (config.ai). Agents from before it keep a non-Claude choice as their own
+    a.ownAI = a.ownAI === undefined ? !!a.provider && a.provider !== 'claude' : !!a.ownAI;
+    followOffice(a, c.ai);
+    a.provider = a.provider || 'claude';
+    a.providerWrite = ai.canWrite(a);
+    if (ai.external(a)) {
+      a.model = String(a.model || '');
+      ai.validate(a.provider, a.model);
+    } else if (!MODEL_RE.test(a.model || '')) a.model = '';
+    if (!ai.catalog[a.provider].efforts.includes(a.effort)) a.effort = '';
   }
   c.commands = cleanCommands(c.commands === undefined ? DEFAULT_COMMANDS : c.commands);
   return c;
@@ -495,6 +540,12 @@ function detectClaude() {
   return { mock: true, reason: `ไม่พบคำสั่ง "${CLAUDE_BIN}" จึงใช้โหมดจำลอง ติดตั้ง Claude Code แล้วรันใหม่` };
 }
 const ENV = detectClaude();
+const forceMock = ARGV.includes('--mock') || process.env.MOCK === '1';
+if (ENV.mock && !forceMock) {
+  ENV.claudeOnly = true;
+  ENV.reason = 'ไม่พบ Claude Code จำลองเฉพาะส่วนที่ใช้ Claude ผู้ให้บริการอื่นทำงานจริง';
+}
+const mockText = () => forceMock || (ENV.mock && !config.textAI);
 
 /* ---------------- per-project state ---------------- */
 
@@ -657,7 +708,7 @@ function scheduleCalendar() {
 /* ---------------- Claude plan limits: the same numbers as /usage in Claude Code ---------------- */
 
 // Reads Claude Code's own login on this computer; the token stays on the server, clients only get percentages.
-const CRED_PATH = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), '.credentials.json');
+const credPath = () => path.join(accounts.homeOf('claude'), '.credentials.json');   // the active Claude account
 let limits = { ok: false, items: [], updatedAt: 0, error: null };
 // "≈2% of the 5-hour quota" under each reply. The quota only comes as a percentage, so learn how many % a dollar of usage
 // (list price) takes: how far the % moved against what was spent between two readings. The spend is every model call
@@ -755,7 +806,7 @@ function runMeta(res, task) {
   const toPct = (usd) => (quota.perUsd && usd ? Math.round(usd * quota.perUsd * 100) / 100 : undefined);
   const pct = res && res.cost ? toPct(Math.max(0, res.cost - (b ? b.cost : 0))) : undefined;
   return { tok: tok || undefined, tokd: tok ? tk : undefined, pct, base: b ? { cost: b.cost, tok: b.tok, pct: toPct(b.cost) } : undefined,
-    ...(task ? { qWait: true, q0: task.q0 ?? undefined } : {}) };
+    ...(res?.provider ? { provider: res.provider } : task ? { qWait: true, q0: task.q0 ?? undefined } : {}) };
 }
 let limitsBusy = false, limitsTimer = null;
 // after a failed read nobody asks again until limitsRetryAt (every run start, run end and the refresh button used to
@@ -766,7 +817,7 @@ async function refreshLimits() {
   if (limitsBusy || now() < limitsRetryAt) return;
   limitsBusy = true;
   try {
-    const cred = readJSON(CRED_PATH, null);
+    const cred = readJSON(credPath(), null);
     const o = cred && cred.claudeAiOauth;
     if (!o || !o.accessToken) throw new Error('ไม่พบการล็อกอิน Claude Code บนเครื่องนี้ (รัน claude แล้วล็อกอินก่อน)');
     const r = await fetch('https://api.anthropic.com/api/oauth/usage', { headers: { authorization: `Bearer ${o.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' }, signal: AbortSignal.timeout(15000) });
@@ -805,6 +856,85 @@ async function refreshLimits() {
 // after work finishes the numbers move: refresh soon, but not for every single run
 function refreshLimitsSoon() { if (!limitsTimer) limitsTimer = setTimeout(() => { limitsTimer = null; refreshLimits(); }, 20000); }
 
+/* ---------------- quotas of the other AIs (Codex): the same shape as `limits`, sent as `quotas` ---------------- */
+// Codex (ChatGPT plan): the 5-hour and weekly windows Codex itself shows, from the endpoint Codex polls (chatgpt.com
+// wham/usage, with the token Codex keeps in auth.json; it stays on the server), or else the last reading Codex wrote
+// in its own session logs. Gemini CLI and APIs have no quota to read.
+const quotas = { codex: { ok: false, items: [], updatedAt: 0, error: null } };
+const qWin = (sec) => (sec === 18000 ? 'session' : sec === 604800 ? 'weekly_all' : sec ? `${Math.round(sec / 60)}m` : '');
+const qItem = (kind, pct, atSec) => {
+  const resetsAt = Number(atSec) > 0 ? Number(atSec) * 1000 : null;
+  return { kind, pct: resetsAt && resetsAt < now() ? 0 : Math.max(0, Math.min(100, Number(pct) || 0)), resetsAt, severity: 'normal' };
+};
+// the newest rate_limits a Codex session log holds (Codex writes one after every turn)
+function codexLogLimits(home) {
+  const root = path.join(home, 'sessions'), days = [];
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(now() - i * 86400000);
+    days.push(path.join(root, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')));
+  }
+  const files = days.flatMap((d) => { try { return fs.readdirSync(d).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(d, f)); } catch { return []; } })
+    .map((f) => { try { return [f, fs.statSync(f)]; } catch { return null; } }).filter(Boolean).sort((a, b) => b[1].mtimeMs - a[1].mtimeMs).slice(0, 6);
+  for (const [f, st] of files) {
+    let txt = '';
+    try {
+      const n = Math.min(st.size, 512 * 1024), fd = fs.openSync(f, 'r'), buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, st.size - n); fs.closeSync(fd); txt = buf.toString('utf8');
+    } catch { continue; }
+    const lines = txt.split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes('"rate_limits"')) continue;
+      let j; try { j = JSON.parse(lines[i]); } catch { continue; }
+      const rl = j.payload && j.payload.rate_limits;
+      if (!rl || !rl.primary) continue;
+      const items = [rl.primary, rl.secondary].filter(Boolean).map((w) => qItem(qWin((w.window_minutes | 0) * 60), w.used_percent, w.resets_at));
+      return { items, plan: rl.plan_type || '', at: Date.parse(j.timestamp) || st.mtimeMs };
+    }
+  }
+  return null;
+}
+let codexQBusy = false, codexQRetryAt = 0, codexQTimer = null;
+async function refreshCodexQuota() {
+  if (codexQBusy) return;
+  codexQBusy = true;
+  const home = accounts.homeOf('codex'), q = quotas.codex;
+  let next = null, err = null;
+  try {
+    const t = (readJSON(path.join(home, 'auth.json'), null) || {}).tokens;
+    if (t && t.access_token && now() >= codexQRetryAt) {
+      const headers = { authorization: `Bearer ${t.access_token}`, 'user-agent': 'codex-cli', accept: 'application/json' };
+      if (t.account_id) headers['chatgpt-account-id'] = String(t.account_id);
+      const r = await fetch('https://chatgpt.com/backend-api/wham/usage', { headers, signal: AbortSignal.timeout(15000) });
+      if (r.status === 429) { codexQRetryAt = now() + 10 * 60000; throw new Error('ChatGPT ให้อ่านโควตาช้าลงชั่วคราว (HTTP 429)'); }
+      if (r.status === 401 || r.status === 403) { codexQRetryAt = now() + 10 * 60000; throw new Error('สิทธิ์ล็อกอิน Codex หมดอายุ ใช้ Codex สักครั้งแล้วจะกลับมาเอง'); }
+      if (!r.ok) { codexQRetryAt = now() + 5 * 60000; throw new Error(`อ่านโควตา Codex ไม่ได้ (HTTP ${r.status})`); }
+      const j = await r.json(), rl = j.rate_limit || j.rateLimit || {};
+      const items = [rl.primary_window, rl.secondary_window].filter(Boolean).map((w) => qItem(qWin(w.limit_window_seconds | 0), w.used_percent, w.reset_at));
+      if (items.length) next = { items, plan: j.plan_type || '', at: now() };
+    } else if (!t || (!t.access_token && !t.id_token)) err = 'ยังไม่ได้ Sign in Codex ด้วยบัญชี ChatGPT (ใช้ API key ไม่มีโควตาให้อ่าน)';
+  } catch (e) { err = e.name === 'TimeoutError' ? 'อ่านโควตา Codex ไม่ได้ (หมดเวลา)' : e.message; }
+  if (!next) { const fromLog = codexLogLimits(home); if (fromLog) { next = fromLog; next.fromLog = true; } }
+  if (next) quotas.codex = { ok: true, plan: next.plan || (accounts.pub().codex?.accounts.find((a) => a.id === accounts.active('codex'))?.plan) || '', items: next.items, updatedAt: next.at, error: next.fromLog ? err : null, fromLog: !!next.fromLog };
+  else quotas.codex = { ...q, ok: false, error: err || 'ยังไม่มีข้อมูลโควตา Codex ใช้งาน Codex สักครั้งแล้วจะขึ้นเอง', errorAt: now() };
+  codexQBusy = false;
+  broadcast({ t: 'quotas', quotas });
+}
+// why an AI cannot run now (its CLI not installed or its active account signed out), or '' when it can.
+// Only what was checked counts: an account not checked yet runs as before. Mock runs of Claude need no sign-in.
+function signinLock(p) {
+  if (forceMock || (p === 'claude' && ENV.mock)) return '';
+  const k = accounts.pub()[p];
+  const a = k && k.accounts.find((x) => x.id === k.active);
+  if (!a || !a.checkedAt) return '';
+  const name = { claude: 'Claude Code', codex: 'Codex (ChatGPT)', gemini: 'Gemini CLI' }[p] || p;
+  if (a.missing) return `ยังไม่ได้ติดตั้ง ${name} ติดตั้งแล้วเลือก AI ใหม่ในตั้งค่า`;
+  // Gemini CLI also signs in through env and settings the office cannot see (Vertex, Cloud Shell): only "not installed" stops it
+  if (!a.loggedIn && !a.error && p !== 'gemini') return `ยังไม่ได้ Sign in ${name} ไปที่ ตั้งค่า → โมเดลและค่าใช้จ่าย → บัญชี AI แล้ว Sign in ก่อน`;
+  return '';
+}
+function refreshCodexQuotaSoon() { if (!codexQTimer) codexQTimer = setTimeout(() => { codexQTimer = null; refreshCodexQuota(); }, 20000); }
+const codexInUse = () => config.ai?.provider === 'codex' || config.agents.some((a) => a.provider === 'codex');
+
 /* ---------------- broadcast ---------------- */
 
 let wss;
@@ -819,7 +949,7 @@ function publicAgent(a) {
   return {
     ...a,
     status: r.status, activity: r.activity, activityText: r.activityText,
-    hasSession: !!r.sessionId, cost: r.cost, ...sessionSize(r),
+    hasSession: ai.external(a) ? providerHistory(r, a, wsOf(a.id)?.path).length > 0 : !!r.sessionId, cost: r.cost, ...sessionSize(r),
     // what the next run of each kind will use, and what it would without a long conversation
     models: Object.fromEntries(['chat', 'work', 'plan', 'light'].map((k) => [k, { use: testOn(a) && k !== 'light' ? wantModel(a, k) : pickModel(a, r, k), want: wantModel(a, k) }])), isQA: isQA(a), current: r.current, meeting: r.meeting, lastChange: r.lastChange || null, focus: r.focus || null, guests: (r.guests || []).filter((g) => agentById(g)),
     queued: tasks.filter((t) => t.agentId === a.id && t.status === 'queued').length,
@@ -908,6 +1038,12 @@ function resetStale() {
    keeps the thread; the files it needs again it reads again, which costs far less than the whole history.
    claude.coldReset: false = always resume (like the terminal). COLD_CTX: smaller conversations are cheap to rewrite */
 const COLD_CTX = 40000;
+function providerHistory(r, agent, where) {
+  const log = r.log.filter(e => where ? samePath(e.ws, where) : !e.ws);
+  const recent = log.slice(log.findLastIndex(e => e.newSession) + 1);
+  const ids = new Set(recent.filter(e => e.kind === 'result' && e.provider === agent.provider).map(e => e.taskId));
+  return recent.filter(e => ids.has(e.taskId));
+}
 function recapOf(log) {
   const pick = (Array.isArray(log) ? log : []).filter((e) => (e.kind === 'task' || e.kind === 'result') && e.text).slice(-8);
   if (!pick.length) return '';
@@ -947,6 +1083,10 @@ function snapshot(ws) {
     update: updater.pub(),
     config: {
       office: config.office,
+      providers: ai.catalog,
+      ai: config.ai || null,
+      accounts: !ws || ws.isLocal ? accounts.pub() : null,
+      textAI: config.textAI || null,
       rooms: config.rooms,
       player: config.player,
       workspace: projectDir(),
@@ -969,6 +1109,7 @@ function snapshot(ws) {
     calendar: publicCalendar(),
     usage: usage.filter((u) => u.ts >= startOfDay()),
     limits,
+    quotas,
     quotaRate: quota.perUsd || 0,   // ≈% of the 5-hour quota per $ (learned): the AI rules board turns its examples into %
     ci,
     servers: servers.list(),
@@ -1295,7 +1436,7 @@ const storeOf = (cs) => [...wsStores.values()].find((st) => st.sets.includes(cs)
 function addUsage(agentId, kind, res) {
   const u = res.usage || {};
   const e = {
-    ts: now(), agentId, kind, cost: Math.round((res.cost || 0) * 1e6) / 1e6,
+    ts: now(), agentId, kind, provider: res.provider || 'claude', cost: Math.round((res.cost || 0) * 1e6) / 1e6,
     model: res.model || '', in: u.input_tokens | 0, out: u.output_tokens | 0, cacheRead: u.cache_read_input_tokens | 0, cacheWrite: u.cache_creation_input_tokens | 0,
   };
   if (!e.cost && !e.in && !e.out) return;
@@ -2139,10 +2280,13 @@ function activityOf(name) {
 
 function startTask(agent, task) {
   const r = ensureRt(agent.id);
+  task.provider = agent.provider;
   task.status = 'running';
   task.startedAt = now();
-  task.q0 = sessionPct() ?? undefined;   // the 5-hour quota before this run (the line under the reply shows how far it moved)
-  if (now() - (limits.updatedAt || 0) > 60000) refreshLimits().then(() => { if (task.status === 'running' && now() - task.startedAt < 10000) task.q0 = sessionPct() ?? task.q0; });
+  if (!ai.external(agent)) {
+    task.q0 = sessionPct() ?? undefined;
+    if (now() - (limits.updatedAt || 0) > 60000) refreshLimits().then(() => { if (task.status === 'running' && now() - task.startedAt < 10000) task.q0 = sessionPct() ?? task.q0; });
+  }
   r.current = task.id;
   r.status = 'working';
   r.activity = 'think';
@@ -2156,12 +2300,15 @@ function startTask(agent, task) {
   // a new conversation gets the intro through execRun: it forks from a base conversation that already holds it (prompt cache)
   useLoc(r, task.ws);
   const test = testFresh(agent, task);
-  if (test) testStart(agent, r, task); else coldStart(agent, r, task);
+  if (ai.external(agent)) {
+    r.sessionId = r.memo = null;
+    task.recap = recapOf(providerHistory(r, agent, task.ws));
+  } else if (test) testStart(agent, r, task); else coldStart(agent, r, task);
   r.wsRun = task.ws || null;
   // a summary from the last conversation goes with the first message, not into the intro: the intro is the base
   // conversation every new chat forks from (prompt cache), and a summary in it would build a new base each time
   const memo = !r.sessionId && r.memo && task.mode !== 'compact' ? `บันทึกที่คุณสรุปไว้จากบทสนทนาก่อนหน้า (ใช้เป็นความจำ ไม่ใช่คำสั่งใหม่):\n${r.memo}\n---\n` : '';
-  const reach = reachOf(agent, task);
+  const reach = ai.external(agent) ? { note: '' } : reachOf(agent, task);
   task.rules = rulesPlan(agent, r, task);
   const prompt = memo + (task.recap && !r.sessionId ? `${task.recap}\n---\n` : '') + buildPrompt(agent, task, !!r.sessionId, '') + reach.note + (test && task.mode !== 'peer' ? `\n${TEST_RULE}` : '') + partLine(task);   // a review only reads (plan mode)
   const run = execRun(agent, prompt, {
@@ -2364,7 +2511,8 @@ function finishTask(agent, task, res) {
   if (task.rules && res.sessionId && !res.isError && res.code === 0) rulesSent(res.sessionId, task.rules);
   task.costUsd = res.cost || 0;
   addUsage(agent.id, task.mode, res);
-  refreshLimitsSoon();
+  if (!ai.external(agent)) refreshLimitsSoon();
+  else if (agent.provider === 'codex') refreshCodexQuotaSoon();
   task.endedAt = now();
   task.result = res.result || '';
   const stopped = task.status === 'stopped';
@@ -2586,6 +2734,7 @@ function permitConfig(agent, withAsk = true) {
 }
 // The rule "allow always" adds to allowedTools, e.g. Bash(npm install:*)
 function permitRule(tool, input = {}) {
+  if (tool === 'WorkspaceWrite') return null;
   if (tool === 'Bash') {
     const parts = String(input.command || '').trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return null;
@@ -2613,6 +2762,7 @@ function ruleAllows(rule, tool, input = {}) {
   return false;
 }
 function permitText(tool, input = {}) {
+  if (tool === 'WorkspaceWrite') return input.description;
   if (tool === WL_EDIT_TOOL) return clip(wlEditText(input), 700);
   if (tool === 'Bash') return clip(String(input.command || ''), 400);
   const f = input.file_path || input.path || input.notebook_path;
@@ -2632,7 +2782,7 @@ function requestPermit(agentId, tool, input = {}) {
     if (input.plan) task.planText = clip(String(input.plan), 6000);
     return Promise.resolve({ behavior: 'deny', message: `ส่งแผนให้${config.player.name}แล้ว หยุดตรงนี้ ห้ามลงมือทำ ตอบหนึ่งบรรทัดว่าส่งแผนแล้ว` });
   }
-  if ((config.claude.allowedTools || []).some((rule) => ruleAllows(rule, tool, input))) return Promise.resolve({ behavior: 'allow' });
+  if (tool !== 'WorkspaceWrite' && (config.claude.allowedTools || []).some((rule) => ruleAllows(rule, tool, input))) return Promise.resolve({ behavior: 'allow' });
   let id;
   const pr = new Promise((resolve) => {
     const p = { id: uid('p'), agentId, taskId: task.id, ticketId: task.ticketId || null, tool: String(tool), text: permitText(tool, input), why: clip(String(input.description || ''), 200), rule: permitRule(tool, input), at: now(), input };
@@ -2770,13 +2920,14 @@ const MODEL_RANK = { haiku: 0, sonnet: 1, opus: 2 };
    agent's cheaper model), effort medium, and TEST_RULE asks to test through the API first and read pages instead of
    taking screenshots. Phone calls, answers to its own questions and work after an approved plan keep their conversation */
 const isQA = (a) => /\bQA\b|tester|ทดสอบ/i.test(String((a && a.role) || ''));
-const testOn = (a) => !!(a && a.testMode === true && isQA(a));
+const testOn = (a) => !!(a && !ai.external(a) && a.testMode === true && isQA(a));
 const TEST_MODEL = 'sonnet', TEST_EFFORT = 'medium';
 const TEST_RULE = 'โหมดแยกทีละงาน: ทดสอบเฉพาะสิ่งที่สั่ง เริ่มจากทางที่ใช้ขั้นตอนน้อยก่อน คือเรียก API ด้วย curl หรือสคริปต์ หรือรันเทสต์ที่โปรเจกต์มีอยู่ ' +
   'ใช้ Chrome เฉพาะสิ่งที่ต้องเห็นบนหน้าจอจริง ตอนใช้ Chrome ให้อ่านข้อความบนหน้า (read_page, find, get_page_text) แทนการถ่ายภาพ ถ่ายภาพเฉพาะเมื่อต้องดูหน้าตาหรือตำแหน่ง ' +
   'รวมหลายคลิกหรือการกรอกไว้ใน browser_batch ครั้งเดียว ไม่ต้องอ่านโค้ดทั้งระบบ อ่านเฉพาะส่วนที่ต้องใช้ทดสอบ ' +
   'รายงานผลทีละข้อว่าผ่านหรือไม่ผ่าน ถ้าไม่ผ่านบอกขั้นตอนที่ทำและผลที่เห็น';
 const wantModel = (agent, kind) => {
+  if (ai.external(agent)) return agent.model || agent.provider;
   const per = (config.claude.modelFor || {})[kind] || '', own = agent.model || '';
   if (testOn(agent) && kind !== 'light') return own && MODEL_RANK[ccFam(own)] < MODEL_RANK[ccFam(TEST_MODEL)] ? own : TEST_MODEL;
   if (per && own) return MODEL_RANK[ccFam(per)] < MODEL_RANK[ccFam(own)] ? per : own;
@@ -2784,7 +2935,7 @@ const wantModel = (agent, kind) => {
 };
 function pickModel(agent, r, kind) {
   const want = wantModel(agent, kind);
-  if (!r.sessionId) return want;
+  if (ai.external(agent) || !r.sessionId) return want;
   // sessions from before this was tracked ran on the person's model; an unknown size counts as big
   const last = r.lastModel !== undefined ? r.lastModel : agent.model || config.claude.model || '';
   if (last !== want && (kind === 'compact' || !r.ctx || r.ctx > MODEL_KEEP_CTX)) return last;
@@ -2870,13 +3021,43 @@ function execRun(agent, prompt, { permissionMode = null, effort = null, permit =
     setImmediate(() => finish(1));
     return { stop() {}, done };
   }
+  // an AI that is not signed in (or not installed) is off until it is: say so instead of letting the CLI fail on its own
+  const locked = signinLock(agent.provider || 'claude');
+  if (locked) {
+    out.isError = true;
+    out.result = locked;
+    setImmediate(() => finish(1));
+    return { stop() {}, done };
+  }
 
+  if (ai.external(agent) && !forceMock) {
+    const write = ai.canWrite(agent) && permit && (permissionMode || config.claude.permissionMode) !== 'plan';
+    const body = [intro, prompt].filter(Boolean).join('\n');
+    const run = ai.runProvider({
+      agent, cwd, write, images, prompt: uiLang() === 'th' ? body : askThai(body) + langTail(),
+      approve: () => requestPermit(agent.id, 'WorkspaceWrite', {
+        description: `${agent.provider} ขอรันคำสั่งและแก้ไฟล์ทั้งรอบใน ${cwd} โดยไม่ถามแยกคำสั่ง ไม่มี Undo ของออฟฟิศ`,
+      }),
+      launch: (bin, args) => ai.launchCli(bin, args, cwd, childEnv()),
+      kill: killTree,
+      activity: text => { if (live()) setActivity(agent.id, 'run', text); },
+    });
+    run.done.then(res => {
+      if (live()) {
+        if (res.stderr) res.stderr = maskSecrets(res.stderr);
+        resolveDone(res);
+      }
+    });
+    return { stop: run.stop, done };
+  }
   if (ENV.mock) {
     const timers = runMock(agent, { ...mock, cwd, resume: r.sessionId, partial }, handle, finish);
     return { stop() { timers.stopped = true; timers.forEach(clearTimeout); setTimeout(() => finish(143), 30); }, done };
   }
 
-  const useEffort = effort || agent.effort || config.claude.effort;
+  const requestedEffort = effort || agent.effort || config.claude.effort;
+  const supported = modelList.levels('claude', model);
+  const useEffort = supported && !supported.includes(requestedEffort) ? '' : requestedEffort;
   let stopped = false;
   // the flags that shape what the model is sent (tools, system prompt): a base conversation only serves runs with the same ones
   const runFlags = (withEffort) => {
@@ -3292,6 +3473,7 @@ function runTurn(agent, prompt, mock) {
   return run.done.then((res) => {
     r.runner = null;
     trackSession(agent.id, res);
+    if (res.provider && res.isError) addLog(agent.id, { kind: 'error', text: clip(res.stderr, 1200) });
     addUsage(agent.id, mock && mock.kind === 'meeting-summary' ? 'meeting-summary' : 'meeting', res);
     r.status = 'idle';
     r.activity = '';
@@ -3514,6 +3696,80 @@ function listDir(p) {
 /* ---------------- websocket commands ---------------- */
 
 const PC_TYPES = ['dual', 'single', 'laptop', 'laptopmon'];   // the computer on their desk (dual monitors when unset)
+/* The office AI (config.ai {provider, model, effort, write}): chosen on first start and in settings. Agents with
+   ownAI false run on it. Claude keeps its model in config.claude; a follower's own Claude model waits in claudeBrain
+   while the office runs on another provider, and comes back when the office returns to Claude */
+function cleanOfficeAI(v) {
+  const provider = String(v?.provider || '');
+  if (!Object.hasOwn(ai.catalog, provider) || ai.catalog[provider].missing) throw new Error('เลือก AI ของออฟฟิศ');
+  if (provider === 'claude') return { provider };
+  const model = String(v.model || '').trim(), effort = String(v.effort || '');
+  ai.validate(provider, model);
+  modelList.validate(provider, model, effort);
+  return { provider, model, effort, write: ai.canWrite({ provider, providerWrite: v.write === true }) };
+}
+function followOffice(a, o) {
+  if (a.ownAI) return false;
+  const p = o?.provider && o.provider !== 'claude' ? o.provider : 'claude';
+  const was = a.provider || 'claude', wrote = !!a.providerWrite;
+  if (p === 'claude') {
+    if (was !== 'claude') { a.provider = 'claude'; a.model = a.claudeBrain?.model || ''; a.effort = a.claudeBrain?.effort || ''; a.providerWrite = false; }
+    delete a.claudeBrain;
+  } else {
+    if (was === 'claude') a.claudeBrain = { model: a.model || '', effort: a.effort || '' };
+    a.provider = p; a.model = o.model || ''; a.effort = o.effort || '';
+    a.providerWrite = ai.canWrite({ provider: p, providerWrite: o.write });
+  }
+  return was !== a.provider || wrote !== !!a.providerWrite;
+}
+function officeAIBusy(next) {
+  const write = ai.canWrite({ provider: next.provider, providerWrite: next.write });
+  for (const a of config.agents) {
+    if (a.ownAI || (a.provider === next.provider && !!a.providerWrite === write)) continue;
+    const r = ensureRt(a.id);
+    if (r.current || r.meeting || tasks.some((t) => t.agentId === a.id && t.status === 'queued')) throw new Error(`รอให้ ${a.name} ว่างก่อนเปลี่ยน AI ของออฟฟิศ`);
+  }
+}
+// switching accounts waits for the people who run on that CLI
+function accountBusy(provider) {
+  for (const a of config.agents) {
+    if ((a.provider || 'claude') !== provider) continue;
+    const r = ensureRt(a.id);
+    if (r.current || r.meeting || tasks.some((t) => t.agentId === a.id && t.status === 'queued')) throw new Error(`รอให้ ${a.name} ว่างก่อนสลับบัญชี`);
+  }
+}
+// conversations live in the account's folder: after a Claude switch they start again (the memo stays)
+function accountSwitched(provider) {
+  modelList.forget(provider);
+  if (provider === 'codex') { quotas.codex = { ok: false, items: [], updatedAt: 0, error: null }; codexQRetryAt = 0; refreshCodexQuota(); }
+  if (provider === 'claude') {
+    for (const a of config.agents) {
+      if (ai.external(a)) continue;
+      const r = ensureRt(a.id);
+      r.sessionId = null;
+      r.sessions = {};
+      r.bases = {};
+      addLog(a.id, { kind: 'system', newSession: true, text: 'สลับบัญชี Claude งานถัดไปเริ่มบทสนทนาใหม่' });
+    }
+    limits = { ok: false, items: [], updatedAt: 0, error: null };
+    limitsRetryAt = 0;
+    refreshLimits();
+  }
+  persist();
+  broadcastSnapshot();
+}
+function setOfficeAI(next) {
+  config.ai = next;
+  if (next && next.provider === 'codex' && !quotas.codex.updatedAt) setTimeout(refreshCodexQuota, 0);
+  for (const a of config.agents) {
+    const was = a.provider;
+    if (!followOffice(a, next) || was === a.provider) continue;
+    const r = ensureRt(a.id);
+    r.sessionId = r.memo = null;
+    r.sessions = {};
+    addLog(a.id, { kind: 'system', newSession: true, text: 'เปลี่ยน AI ตามออฟฟิศเป็น ' + ai.catalog[a.provider].label });
+  }
+}
 function sanitizeAgentInput(input, existing) {
   const out = existing ? { ...existing } : {};
   if (!existing) {
@@ -3532,8 +3788,20 @@ function sanitizeAgentInput(input, existing) {
   const wd = String(input.workdir || '').trim();
   if (wd) out.workdir = wd; else delete out.workdir;
   out.look = cleanLook(input.look, out.look);
-  out.model = MODEL_RE.test(String(input.model || '')) ? String(input.model || '') : '';
-  out.effort = EFFORTS.includes(input.effort || '') ? input.effort || '' : '';
+  // provider '' = follow the office AI. Under a Claude office the form's model is the person's own Claude model
+  const follow = input.provider === '' || (input.provider === undefined && existing?.ownAI === false);
+  out.ownAI = !follow;
+  if (follow && (config.ai?.provider || 'claude') !== 'claude') followOffice(out, config.ai);
+  else {
+    out.provider = follow ? 'claude' : input.provider ?? existing?.provider ?? 'claude';
+    out.providerWrite = ai.canWrite({ provider: out.provider, providerWrite: input.providerWrite ?? existing?.providerWrite });
+    out.model = String(input.model || '').trim();
+    ai.validate(out.provider, out.model);
+    if (!ai.external(out) && !MODEL_RE.test(out.model)) throw new Error('ชื่อโมเดลไม่ถูกต้อง');
+    out.effort = input.effort ?? '';
+    modelList.validate(out.provider, out.model, out.effort);
+    delete out.claudeBrain;
+  }
   if (input.testMode !== undefined) out.testMode = !!input.testMode;
   if (PC_TYPES.includes(input.pc) && input.pc !== 'dual') out.pc = input.pc; else delete out.pc;
   if (input.gender === 'm' || input.gender === 'f') out.gender = input.gender; else delete out.gender;   // how they talk: ครับ / ค่ะ
@@ -3542,6 +3810,47 @@ function sanitizeAgentInput(input, existing) {
 
 function handleMessage(ws, msg) {
   switch (msg.t) {
+    case 'ai-account': {
+      if (!ws.isLocal) throw new Error('จัดการบัญชี AI ได้จากคอมเครื่องนี้เท่านั้น');
+      const { op, provider, id } = msg;
+      if (op !== 'refresh' && !accounts.kinds[provider]) throw new Error('ไม่รู้จักผู้ให้บริการนี้');
+      const fail = (e) => send(ws, { t: 'toast', kind: 'error', text: e.code === 'ENOENT' ? `ไม่พบ CLI ของ ${provider} ติดตั้งก่อนแล้วลองใหม่` : e.message });
+      if (op === 'refresh') accounts.refresh(provider);
+      else if (op === 'signin') accounts.signIn(provider, id).catch(fail);
+      else if (op === 'cancel') accounts.cancel(provider);
+      else if (op === 'signout') { if (accounts.active(provider) === id) accountBusy(provider); accounts.signOut(provider, id).catch(fail); }
+      else if (op === 'add') { const a = accounts.add(provider, msg.name); accounts.signIn(provider, a.id).catch(fail); }
+      else if (op === 'rename') accounts.rename(id, msg.name);
+      else if (op === 'remove') accounts.remove(id);
+      else if (op === 'use') {
+        accountBusy(provider);
+        if (accounts.use(provider, id)) accountSwitched(provider);
+      } else throw new Error('ไม่รู้จักคำสั่งนี้');
+      break;
+    }
+    case 'office-ai': {
+      if (!ws.isLocal) throw new Error('เลือก AI ของออฟฟิศได้จากคอมเครื่องนี้เท่านั้น');
+      const next = cleanOfficeAI(msg.ai);
+      const claudeModel = next.provider === 'claude' && msg.ai.model !== undefined ? String(msg.ai.model || '').trim() : null;
+      if (claudeModel !== null) {
+        if (!MODEL_RE.test(claudeModel)) throw new Error('ชื่อโมเดลไม่ถูกต้อง');
+        modelList.validate('claude', claudeModel, msg.ai.effort || '');
+      }
+      officeAIBusy(next);
+      if (claudeModel !== null) { config.claude.model = claudeModel; config.claude.effort = EFFORTS.includes(msg.ai.effort || '') ? msg.ai.effort || '' : ''; }
+      setOfficeAI(next);
+      saveConfig();
+      broadcastSnapshot();
+      break;
+    }
+    case 'model-list': {
+      const reply = { t: 'model-list', reqId: msg.reqId };
+      modelList.list(msg.provider, msg.refresh === true)
+        .then(models => send(ws, { ...reply, models }))
+        .catch(e => send(ws, { ...reply, models: modelList.cached(msg.provider), error: /^(HTTP \d{3}$|CLI |ไม่พบ|เปิด CLI|กรุณาระบุ|ไม่มีรายการ)/.test(e.message)
+          ? clip(e.message, 120) : 'ดึงรายการไม่ได้ ตรวจการเชื่อมต่อและการตั้งค่า' }));
+      break;
+    }
     case 'chat-guests': {
       const host = agentById(msg.agentId);
       if (!host) throw new Error('ไม่พบเอเจนต์นี้');
@@ -3629,7 +3938,7 @@ function handleMessage(ws, msg) {
       r.sessionId = null;
       r.memo = null;
       if (r.status === 'error') r.status = 'idle';
-      addLog(msg.agentId, { kind: 'system', text: 'เริ่มบทสนทนาใหม่ งานถัดไปจะไม่จำงานก่อนหน้า' });
+      addLog(msg.agentId, { kind: 'system', newSession: true, ws: r.ws, text: 'เริ่มบทสนทนาใหม่ งานถัดไปจะไม่จำงานก่อนหน้า' });
       pushAgent(msg.agentId);
       persist();
       break;
@@ -3678,9 +3987,21 @@ function handleMessage(ws, msg) {
       const existing = msg.agent && msg.agent.id ? agentById(msg.agent.id) : null;
       const clean = sanitizeAgentInput(msg.agent || {}, msg.isNew ? null : existing);
       const movedDir = existing && (existing.workdir || '') !== (clean.workdir || '');
+      const changedProvider = existing && existing.provider !== clean.provider;
+      if (existing && (changedProvider || existing.providerWrite !== clean.providerWrite)) {
+        const r = ensureRt(existing.id);
+        if (r.current || r.meeting || tasks.some(t => t.agentId === existing.id && t.status === 'queued')) {
+          throw new Error('รอให้พนักงานว่างก่อนเปลี่ยนผู้ให้บริการหรือสิทธิ์');
+        }
+        if (changedProvider) {
+          r.sessionId = r.memo = null;
+          r.sessions = {};
+          addLog(existing.id, { kind: 'system', newSession: true, text: 'เปลี่ยนผู้ให้บริการเป็น ' + clean.provider });
+        }
+      }
       if (movedDir && ensureRt(existing.id).current) throw new Error('หยุดงานของเอเจนต์ก่อนเปลี่ยนโฟลเดอร์ทำงาน');
       if (msg.isNew) config.agents.push(clean);
-      else if (existing) { Object.assign(existing, clean); if (!clean.workdir) delete existing.workdir; }
+      else if (existing) { Object.assign(existing, clean); if (!clean.workdir) delete existing.workdir; if (!clean.claudeBrain) delete existing.claudeBrain; }
       else throw new Error('ไม่พบเอเจนต์ที่จะแก้ไข');
       ensureRt(clean.id);
       if (movedDir && ensureRt(clean.id).sessionId) {
@@ -3694,12 +4015,16 @@ function handleMessage(ws, msg) {
     case 'agent-brain': {
       const a = agentById(msg.agentId);
       if (!a) throw new Error('ไม่พบพนักงานนี้');
+      if (msg.effort !== undefined) modelList.validate(a.provider, msg.model === undefined ? a.model : String(msg.model), msg.effort);
+      // picking another model for someone on a non-Claude office AI makes the choice their own
+      if (!a.ownAI && a.provider !== 'claude' && (msg.model !== undefined || msg.effort !== undefined)) a.ownAI = true;
       if (msg.model !== undefined) {
-        if (!MODEL_RE.test(String(msg.model))) throw new Error('ชื่อโมเดลไม่ถูกต้อง');
+        ai.validate(a.provider, String(msg.model));
+        if (!ai.external(a) && !MODEL_RE.test(String(msg.model))) throw new Error('ชื่อโมเดลไม่ถูกต้อง');
+        if (a.model !== String(msg.model)) a.effort = '';
         a.model = String(msg.model);
       }
       if (msg.effort !== undefined) {
-        if (!EFFORTS.includes(msg.effort)) throw new Error('ระดับ effort ไม่ถูกต้อง');
         a.effort = msg.effort;
       }
       if (msg.testMode !== undefined && isQA(a) && !!msg.testMode !== !!a.testMode) {
@@ -4456,7 +4781,10 @@ function handleMessage(ws, msg) {
       send(ws, { t: 'srv-suggest', reqId: msg.reqId, services: suggestRun(dir, taken) });
       break;
     }
-    case 'limits-refresh': if (now() - limits.updatedAt > 15000 && now() >= limitsRetryAt) refreshLimits(); else send(ws, { t: 'limits', limits }); break;
+    case 'limits-refresh':
+      if (now() - limits.updatedAt > 15000 && now() >= limitsRetryAt) refreshLimits(); else send(ws, { t: 'limits', limits });
+      if (codexInUse() && !codexQBusy && now() - (quotas.codex.checkedAt || 0) > 15000) { quotas.codex.checkedAt = now(); refreshCodexQuota(); }
+      break;
 
     /* meetings */
     case 'meeting-create': {
@@ -4859,6 +5187,9 @@ function handleMessage(ws, msg) {
     /* settings */
     case 'save-settings': {
       const st = msg.settings || {};
+      const textAI = ws.isLocal && st.textAI !== undefined ? textSettings(st.textAI) : config.textAI;
+      const officeAI = ws.isLocal && st.officeAI ? cleanOfficeAI(st.officeAI) : null;
+      if (officeAI) officeAIBusy(officeAI);
       const officeName = clip(String(st.officeName || '').trim(), 60);
       if (!officeName) throw new Error('ตั้งชื่อออฟฟิศด้วย');
       if (!PERMISSION_MODES.includes(st.permissionMode)) throw new Error('permission mode ไม่ถูกต้อง');
@@ -4885,6 +5216,7 @@ function handleMessage(ws, msg) {
       config.claude.permissionMode = st.permissionMode;
       const model = String(st.model || '').trim();
       if (!MODEL_RE.test(model)) throw new Error('ชื่อโมเดลไม่ถูกต้อง');
+      modelList.validate('claude', model, st.effort || '');
       config.claude.model = model;
       if (st.modelFor && typeof st.modelFor === 'object') {
         const mf = {};
@@ -4928,6 +5260,8 @@ function handleMessage(ws, msg) {
         config.player.name = clip(String(st.player.name || '').trim(), 30) || config.player.name;
         config.player.look = cleanLook(st.player.look, config.player.look);
       }
+      config.textAI = textAI;
+      if (officeAI) setOfficeAI(officeAI);
       saveConfig();
       broadcastSnapshot();
       if (moved.length) send(ws, { t: 'toast', text: `ย้าย ${moved.map((a) => a.name).join(', ')} ไปห้อง ${rooms[0].name} เพราะห้องเดิมถูกลบ` });
@@ -5870,36 +6204,51 @@ const WL_TR_PROMPT = 'แปลค่าทุกตัวใน JSON object ด
 const wlTrBusy = new Set();
 const enNotesOk = (e) => !e.notes.length || (e.en && e.en.notesFrom === e.notes.join('\n'));
 const enOk = (e) => !!(e.en && e.en.from === e.title && e.en.text) && enNotesOk(e);
-function translateTitles(list) {
-  if (ENV.mock) return new Promise((r) => setTimeout(() => r({ items: list.map((x) => ({ t: `(EN) ${x.t}`, n: x.n.map((l) => `(EN) ${l}`) })), res: null }), 1500));
+// Shared text jobs use the configured API or the existing tool-free Claude run.
+async function officeText(system, prompt, model, timeout, keepLang = false) {
+  const sharedAI = config.textAI;
+  if (sharedAI) {
+    const translate = !keepLang && uiLang() !== 'th';
+    const reply = await ai.complete(sharedAI, [
+      { role: 'system', content: translate ? askThai(system) + langTail() : system },
+      { role: 'user', content: translate ? askThai(prompt) : prompt },
+    ], AbortSignal.timeout(timeout));
+    const { result, ...res } = reply;
+    return { result, res };
+  }
   return new Promise((resolve, reject) => {
-    let child, buf = '';
-    // bare run: no Claude Code system prompt, tools, MCP, skills or CLAUDE.md (was ~33k tokens in per batch); Haiku 5.5 always thinks
-    // (no flag or env turns it off) so the prompt asks it to answer straight away: thinking was ~60% of the output
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', HAIKU_ID, '--system-prompt', 'You translate Thai timesheet entries to English. This is a simple task: do not plan or reason, write the JSON answer straight away. Reply with JSON only.',
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv(), keepLang: true }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 120000);
+    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', model === 'haiku' ? HAIKU_ID : SONNET_ID,
+      '--system-prompt', system, '--tools', '', '--strict-mcp-config', '--disable-slash-commands',
+      '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
+    const child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv(), keepLang });
+    const timer = setTimeout(() => killTree(child), timeout);
+    let buf = '';
     child.stdin.on('error', () => {});
-    const ask = {};
-    list.forEach((x, i) => { ask[i + 1] = x.t; x.n.forEach((l, k) => { ask[`${i + 1}.${k + 1}`] = l; }); });
-    child.stdin.end(WL_TR_PROMPT + JSON.stringify(ask));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.stdin.end(prompt);
+    child.stdout.setEncoding('utf8').on('data', d => { buf += d; });
+    child.on('error', e => { clearTimeout(timer); reject(e); });
     child.on('close', () => {
       clearTimeout(timer);
       try {
         const j = JSON.parse(buf.trim().split('\n').pop());
-        const got = JSON.parse((/\{[\s\S]*\}/.exec(j.result || '') || [])[0]) || {};
-        const str = (k, n) => clip(String(got[k] || '').trim(), n);
-        // a missing title fails the batch (it gets one more go); a missing detail line stays Thai
-        if (list.some((x, i) => !str(i + 1, 160))) throw new Error('คำตอบไม่ครบ');
-        const items = list.map((x, i) => ({ t: str(i + 1, 160), n: x.n.map((l, k) => str(`${i + 1}.${k + 1}`, 400)) }));
-        resolve({ items, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'haiku' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบไม่ได้')); }
+        if (j.is_error) throw new Error(clip(String(j.result || 'AI ตอบไม่สำเร็จ'), 200));
+        resolve({ result: j.result, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model } });
+      } catch (e) { reject(e); }
     });
   });
+}
+
+async function translateTitles(list) {
+  if (mockText()) return new Promise((r) => setTimeout(() => r({ items: list.map((x) => ({ t: `(EN) ${x.t}`, n: x.n.map((l) => `(EN) ${l}`) })), res: null }), 1500));
+  const ask = {};
+  list.forEach((x, i) => { ask[i + 1] = x.t; x.n.forEach((l, k) => { ask[`${i + 1}.${k + 1}`] = l; }); });
+  const { result, res } = await officeText('You translate Thai timesheet entries to English. This is a simple task: do not plan or reason, write the JSON answer straight away. Reply with JSON only.', WL_TR_PROMPT + JSON.stringify(ask), 'haiku', 120000, true);
+  const got = JSON.parse((/\{[\s\S]*\}/.exec(result || '') || [])[0]) || {};
+  const str = (k, n) => clip(String(got[k] || '').trim(), n);
+  // a missing title fails the batch (it gets one more go); a missing detail line stays Thai
+  if (list.some((x, i) => !str(i + 1, 160))) throw new Error('คำตอบไม่ครบ');
+  const items = list.map((x, i) => ({ t: str(i + 1, 160), n: x.n.map((l, k) => str(`${i + 1}.${k + 1}`, 400)) }));
+  return { items, res };
 }
 /* "✨ ให้ AI เขียน" in the teammate form: the job text (รับงาน: line + standards + how to check + who gets other work),
    written for the role, the team and what the boss adds. A bare Sonnet run (no Claude Code system prompt, tools or CLAUDE.md) */
@@ -5919,29 +6268,12 @@ function roleBrief({ name, role, current, extra, agentId }) {
     extra ? `หัวหน้าอยากเน้นเพิ่ม: ${extra}` : '',
   ].filter(Boolean).join('\n\n');
 }
-function generateRole(input) {
-  if (ENV.mock) return new Promise((r) => setTimeout(() => r({ text: `รับงาน: งานของ ${input.role} (จำลอง)\n- มาตรฐานข้อ 1\n- ตรวจงานก่อนบอกว่าเสร็จ`, res: null }), 800));
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', SONNET_ID, '--system-prompt', ROLE_SYS,
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv() }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 120000);
-    child.stdin.on('error', () => {});
-    child.stdin.end(roleBrief(input));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        const text = clip(String(j.result || '').replace(/^```\w*\n?|\n?```$/g, '').trim(), 4000);
-        if (!text || j.is_error) throw new Error('AI ไม่ได้ตอบกลับ');
-        resolve({ text, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'sonnet' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบไม่ได้')); }
-    });
-  });
+async function generateRole(input) {
+  if (mockText()) return new Promise((r) => setTimeout(() => r({ text: `รับงาน: งานของ ${input.role} (จำลอง)\n- มาตรฐานข้อ 1\n- ตรวจงานก่อนบอกว่าเสร็จ`, res: null }), 800));
+  const { result, res } = await officeText(ROLE_SYS, roleBrief(input), 'sonnet', 120000);
+  const text = clip(String(result || '').replace(/^```\w*\n?|\n?```$/g, '').trim(), 4000);
+  if (!text) throw new Error('AI ไม่ได้ตอบกลับ');
+  return { text, res };
 }
 /* Source Control: a commit message for what is staged. Same language and style as the repo's last commits
    (none yet = short English); a bare Haiku run like the timesheet translation */
@@ -5958,29 +6290,12 @@ function commitBrief({ stat, diff, recent }) {
     `diff:\n${diff}`,
   ].join('\n\n');
 }
-function commitMessage(input) {
-  if (ENV.mock) return new Promise((r) => setTimeout(() => r({ text: `Update ${input.stat.split('\n').length - 1 || 1} files (จำลอง)\n\n- ตัวอย่างรายการที่ 1\n- ตัวอย่างรายการที่ 2`, res: null }), 800));
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', HAIKU_ID, '--system-prompt', COMMIT_SYS,
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv(), keepLang: true }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 120000);
-    child.stdin.on('error', () => {});
-    child.stdin.end(commitBrief(input));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        const text = clip(String(j.result || '').replace(/^```\w*\n?|\n?```$/g, '').replace(/^\s*(Co-Authored-By|Signed-off-by):.*$/gim, '').trim(), 4000);
-        if (!text || j.is_error) throw new Error('AI ไม่ได้ตอบกลับ');
-        resolve({ text, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'haiku' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบไม่ได้')); }
-    });
-  });
+async function commitMessage(input) {
+  if (mockText()) return new Promise((r) => setTimeout(() => r({ text: `Update ${input.stat.split('\n').length - 1 || 1} files (จำลอง)\n\n- ตัวอย่างรายการที่ 1\n- ตัวอย่างรายการที่ 2`, res: null }), 800));
+  const { result, res } = await officeText(COMMIT_SYS, commitBrief(input), 'haiku', 120000, true);
+  const text = clip(String(result || '').replace(/^```\w*\n?|\n?```$/g, '').replace(/^\s*(Co-Authored-By|Signed-off-by):.*$/gim, '').trim(), 4000);
+  if (!text) throw new Error('AI ไม่ได้ตอบกลับ');
+  return { text, res };
 }
 function saveWorklog() { clearTimeout(wlogTimer); wlogTimer = setTimeout(flushWorklog, 600); }
 // [[LOG: title :: what :: file, file]]; a run that did several unrelated things writes one per topic
@@ -6204,36 +6519,19 @@ const WL_GROUP_PROMPT = 'ด้านล่างคือรายการ log
   'รวมได้เฉพาะโปรเจกต์เดียวกัน ถ้าไม่แน่ใจว่าเป็นเรื่องเดียวกันอย่ารวม ไม่ต้องใส่รายการที่ไม่มีคู่ ' +
   'ตั้งชื่อเรื่องภาษาไทยสั้นๆ แบบที่ลง timesheet (ขึ้นต้นด้วยกริยา เช่น แก้ เพิ่ม ปรับ ทดสอบ) คงศัพท์เทคนิคและชื่อเฉพาะไว้ ' +
   'ตอบเป็น JSON เท่านั้น: {"groups":[{"title":"ชื่อเรื่อง","ids":["id","id"]}]} ไม่มีข้อความอื่น\n\n';
-function groupWorklog(list) {
-  if (ENV.mock) {
+async function groupWorklog(list) {
+  if (mockText()) {
     // the same words in the name = the same work
     const key = (e) => `${e.projectId}|${e.title.replace(/[0-9#()\[\]:\-–—.,]/g, ' ').split(/\s+/).filter((w) => w.length > 2).slice(0, 3).join(' ')}`;
     const by = new Map();
     for (const e of list) { const k = key(e); by.set(k, [...(by.get(k) || []), e]); }
     return new Promise((r) => setTimeout(() => r({ groups: [...by.values()].filter((g) => g.length > 1).map((g) => ({ title: g[0].title, ids: g.map((e) => e.id) })), res: null }), 1200));
   }
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', HAIKU_ID, '--system-prompt', 'You group timesheet entries that are the same piece of work. Answer with the JSON straight away, do not plan or reason at length.',
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv() }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 180000);
-    child.stdin.on('error', () => {});
-    const task = (e) => (e.ticketNo ? `#${e.ticketNo}` : (/task_id=(\d+)/.exec(e.link || '') || [])[1] ? `task ${/task_id=(\d+)/.exec(e.link)[1]}` : '-');
-    const line = (e) => [e.id, e.day, e.project || '-', e.title, clip(e.notes.slice(0, 2).join(' / '), 160) || '-', task(e), e.files.slice(0, 3).join(', ') || '-'].join(' | ');
-    child.stdin.end(WL_GROUP_PROMPT + list.map(line).join('\n'));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        const got = JSON.parse((/\{[\s\S]*\}/.exec(j.result || '') || [])[0]) || {};
-        resolve({ groups: Array.isArray(got.groups) ? got.groups : [], res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'haiku' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบไม่ได้')); }
-    });
-  });
+  const task = (e) => (e.ticketNo ? `#${e.ticketNo}` : (/task_id=(\d+)/.exec(e.link || '') || [])[1] ? `task ${/task_id=(\d+)/.exec(e.link)[1]}` : '-');
+  const line = (e) => [e.id, e.day, e.project || '-', e.title, clip(e.notes.slice(0, 2).join(' / '), 160) || '-', task(e), e.files.slice(0, 3).join(', ') || '-'].join(' | ');
+  const { result, res } = await officeText('You group timesheet entries that are the same piece of work. Answer with the JSON straight away, do not plan or reason at length.', WL_GROUP_PROMPT + list.map(line).join('\n'), 'haiku', 180000);
+  const got = JSON.parse((/\{[\s\S]*\}/.exec(result || '') || [])[0]) || {};
+  return { groups: Array.isArray(got.groups) ? got.groups : [], res };
 }
 // after a run (finishTask): talk is not logged; edits, ticket work and anything the agent marked [[LOG]] are
 function recordWork(agent, task, tk, raw, clean) {
@@ -7329,29 +7627,11 @@ ${JSON.stringify(rowFields(rows), null, 1)}
 - url กรองของผู้ใช้ให้แล้ว (เช่น user_id) ไม่ต้องกรองซ้ำ
 ตอบ JSON เดียว: {"keep":[...],"note":"ภาษาไทยสั้นๆ ว่ากรองอะไร และส่วนไหนของที่อยากได้ทำไม่ได้"}`;
 }
-function refineAsk(prompt) {
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', SONNET_ID, '--system-prompt', 'You rewrite the filter of a task-list recipe as JSON. Answer with the JSON object only.',
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv() }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 150000);
-    child.stdin.on('error', () => {});
-    child.stdin.end(prompt);
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        if (j.is_error) throw new Error(clip(String(j.result || 'Claude ตอบไม่สำเร็จ'), 200));
-        const got = JSON.parse((/\{[\s\S]*\}/.exec(j.result || '') || [])[0]);
-        if (!got || !Array.isArray(got.keep)) throw new Error('AI ไม่ได้ตอบเป็นเงื่อนไข');
-        resolve({ got, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'sonnet' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบของ AI ไม่ได้')); }
-    });
-  });
+async function refineAsk(prompt) {
+  const { result, res } = await officeText('You rewrite the filter of a task-list recipe as JSON. Answer with the JSON object only.', prompt, 'sonnet', 150000);
+  const got = JSON.parse((/\{[\s\S]*\}/.exec(result || '') || [])[0]);
+  if (!got || !Array.isArray(got.keep)) throw new Error('AI ไม่ได้ตอบเป็นเงื่อนไข');
+  return { got, res };
 }
 // mock: the status values the wish names, by their words
 function mockRefine(src, want, rows) {
@@ -7375,7 +7655,7 @@ async function refineRun(id, want) {
     if (!rows.length) throw new Error(`${s.name} ไม่ได้ส่งงานมาเลย ลองดึงงานดูก่อน`);
     const vals = inbox.params[id] || {};
     let got, cost = 0;
-    if (ENV.mock && !process.env.AO_LEARN_REAL) got = mockRefine(s, want, rows);
+    if (mockText() && !process.env.AO_LEARN_REAL) got = mockRefine(s, want, rows);
     else { const r = await refineAsk(refinePrompt(s, want, rows, vals)); got = r.got; cost = r.res.cost; addUsage('inbox', 'light', r.res); }
     const keep = got.keep.map((c) => cleanCond(c)).filter(Boolean).slice(0, 8);
     const after = inboxNormalize({ ...s, keep }, vals, data), before = inboxNormalize(s, vals, data);
@@ -7760,30 +8040,12 @@ async function lookAi(msg, onStep = () => {}) {
   if (mode === 'design' && kt && (kt.chest || kt.pads || kt.gloves) && !g.outfit) next.outfit = 'jacket';
   return { mode, look: next, name: clip(String(got.name || (next.art && next.art.name) || ''), 40), note: clip(String(got.note || ''), 300), cost: res ? res.cost : 0 };
 }
-function aiReadAsk(src, page, want, vals, idKey) {
-  if (ENV.mock && !process.env.AO_LEARN_REAL) return Promise.resolve({ got: mockAiRead(page), res: null });
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', SONNET_ID, '--system-prompt', AI_READ_SYSTEM,
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv() }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 150000);
-    child.stdin.on('error', () => {});
-    child.stdin.end(aiReadPrompt(src, page, want, vals, idKey));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        if (j.is_error) throw new Error(clip(String(j.result || 'Claude ตอบไม่สำเร็จ'), 200));
-        const got = JSON.parse((/\{[\s\S]*\}/.exec(j.result || '') || [])[0]);
-        if (!got || !Array.isArray(got.items)) throw new Error('AI ตอบไม่เป็นรายการงาน');
-        resolve({ got, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'sonnet' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบของ AI ไม่ได้')); }
-    });
-  });
+async function aiReadAsk(src, page, want, vals, idKey) {
+  if (mockText() && !process.env.AO_LEARN_REAL) return Promise.resolve({ got: mockAiRead(page), res: null });
+  const { result, res } = await officeText(AI_READ_SYSTEM, aiReadPrompt(src, page, want, vals, idKey), 'sonnet', 150000);
+  const got = JSON.parse((/\{[\s\S]*\}/.exec(result || '') || [])[0]);
+  if (!got || !Array.isArray(got.items)) throw new Error('AI ตอบไม่เป็นรายการงาน');
+  return { got, res };
 }
 /* a site that has a recipe and "ให้ AI อ่านหน้าทุกครั้ง": the API's whole answer used to go to the AI cut at 60,000 characters,
    so with many tasks it saw only the first part (9 Dec 2026: 1 task found of the user's dozens). Now the recipe's own rows go,
@@ -7917,30 +8179,12 @@ function mockPlan(todo, team) {
     pri: x.priority === 'high' ? 'high' : 'normal', order: i + 1, same: '', why: '(โหมดจำลอง) เรียงตามกำหนดส่ง แจกวนให้ Dev',
   })) };
 }
-function planAsk(todo, team, note = '') {
-  if (ENV.mock && !process.env.AO_LEARN_REAL) return new Promise((r) => setTimeout(() => r({ got: mockPlan(todo, team), res: null }), 1800));
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', SONNET_ID, '--system-prompt', PLAN_SYS,
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv() }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 240000);
-    child.stdin.on('error', () => {});
-    child.stdin.end(planPrompt(todo, team, note));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        if (j.is_error) throw new Error(clip(String(j.result || 'Claude ตอบไม่สำเร็จ'), 200));
-        const got = JSON.parse((/\{[\s\S]*\}/.exec(j.result || '') || [])[0]);
-        if (!got || !Array.isArray(got.items)) throw new Error('AI ตอบไม่เป็นรายการงาน');
-        resolve({ got, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'sonnet' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบของ AI ไม่ได้')); }
-    });
-  });
+async function planAsk(todo, team, note = '') {
+  if (mockText() && !process.env.AO_LEARN_REAL) return new Promise((r) => setTimeout(() => r({ got: mockPlan(todo, team), res: null }), 1800));
+  const { result, res } = await officeText(PLAN_SYS, planPrompt(todo, team, note), 'sonnet', 240000);
+  const got = JSON.parse((/\{[\s\S]*\}/.exec(result || '') || [])[0]);
+  if (!got || !Array.isArray(got.items)) throw new Error('AI ตอบไม่เป็นรายการงาน');
+  return { got, res };
 }
 // the tasks the plan is about: new in this project (not a ticket here, not a duplicate, not removed)
 // (one system's waiting tasks: the open one unless said; the team is the same in every system)
@@ -8107,30 +8351,12 @@ function mockLearn(capture) {
   return { error: '(โหมดจำลอง) ไม่เจอรายการในข้อมูลที่ส่งมา' };
 }
 // Claude (Sonnet, bare run: no tools, MCP or CLAUDE.md) reads the capture once and drafts a recipe
-function learnAsk(capture, want, prev, note) {
+async function learnAsk(capture, want, prev, note) {
   // (AO_LEARN_REAL: a mock-mode test server that still asks the real Claude here, to measure the AI without real agents)
-  if (ENV.mock && !process.env.AO_LEARN_REAL) return new Promise((r) => setTimeout(() => r({ draft: mockLearn(capture), res: null }), 1500));
-  return new Promise((resolve, reject) => {
-    let child, buf = '';
-    const args = ['-p', '--output-format', 'json', '--max-turns', '1', '--model', SONNET_ID, '--system-prompt', LEARN_SYSTEM,
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--effort', 'low'];
-    try { child = runCmd(CLAUDE_BIN, args, { cwd: os.tmpdir(), env: childEnv() }); } catch (e) { reject(e); return; }
-    const timer = setTimeout(() => killTree(child), 240000);
-    child.stdin.on('error', () => {});
-    child.stdin.end(learnPrompt(capture, want, prev, note));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { buf += d; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const j = JSON.parse(buf.trim().split('\n').pop());
-        if (j.is_error) throw new Error(clip(String(j.result || 'Claude ตอบไม่สำเร็จ'), 200));
-        const draft = JSON.parse((/\{[\s\S]*\}/.exec(j.result || '') || [])[0]);
-        resolve({ draft, res: { cost: Number(j.total_cost_usd) || 0, usage: j.usage, model: 'sonnet' } });
-      } catch (e) { reject(new Error(e.message || 'อ่านคำตอบของ AI ไม่ได้')); }
-    });
-  });
+  if (mockText() && !process.env.AO_LEARN_REAL) return new Promise((r) => setTimeout(() => r({ draft: mockLearn(capture), res: null }), 1500));
+  const { result, res } = await officeText(LEARN_SYSTEM, learnPrompt(capture, want, prev, note), 'sonnet', 240000);
+  const draft = JSON.parse((/\{[\s\S]*\}/.exec(result || '') || [])[0]);
+  return { draft, res };
 }
 async function learnRun(note) {
   const st = learnState;
@@ -8718,8 +8944,11 @@ server.on('error', (e) => {
 
 server.listen(PORT, HOST, () => {
   scheduleCalendar();
+  accounts.refresh().catch(() => {});   // who is signed in to each AI CLI, for the settings and the first-start picker
   refreshLimits();
   setInterval(refreshLimits, 5 * 60000);
+  if (codexInUse()) refreshCodexQuota();
+  setInterval(() => { if (codexInUse()) refreshCodexQuota(); }, 5 * 60000);
   setTimeout(newsTick, 20000);
   setInterval(newsTick, 5 * 60000);
   setTimeout(resetStale, 30000);

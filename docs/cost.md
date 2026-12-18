@@ -45,3 +45,9 @@
 - **เปิดกลางบทสนทนา** (ทดสอบ CLI จริง + Haiku): resume ด้วย skill+connector เปิด = อ่านแคช 20.7k เขียน ~10k (รายการที่เพิ่มเข้ามา) ปิดกลับ = เขียน ~10k อีกครั้ง แคชไม่หายทั้งก้อน
 - **กฎแชท** (`rulesPlan` ใน startTask → `task.rules {sig, full, n}`, `buildPrompt` สาขาแชท): sig = sha1 ของ `chatRules` (styleRule + LOG_RULE + sendRule + shotRule) ส่งเต็มเมื่อ ไม่มี session (บทสนทนาใหม่/fork/coldStart/testMode), ไม่รู้สถานะ (รีสตาร์ตแอป: `ruleState` อยู่ในหน่วยความจำ ≤400), sig เปลี่ยน (Caveman, ทีม, shotBase), หรือครบ `rulesEvery` ข้อความ ระหว่างนั้น = `RULES_BRIEF` (~74 ตัวอักษร) และไม่แนบ sendRule/shotRule (topicRule กับ wsLine ยังแนบทุกข้อความเพราะเปลี่ยนได้) `finishTask` → `rulesSent(res.sessionId, task.rules)` เฉพาะรอบที่สำเร็จ (code 0) ไม่ใช้กับโทร (`task.call`), แขกในแชท (`guestOf`), งาน ticket (STATUS_RULE ต้องอยู่ทุกรอบ) ปุ่มดูข้อความที่ส่งให้ AI (`peek-prompt`) แสดงขนาดทั้งสองแบบ
 - บอร์ดกฎ AI การ์ดแชทมี 2 แถวนี้ ทดสอบด้วย claude ปลอม (`CLAUDE_BIN` = .cmd ที่บันทึก args/env/stdin): 12 ข้อความ = เต็มข้อความที่ 1 และ 11 ที่เหลือสั้น, ข้อความมี Gmail = env เปิดรอบเดียว, `/chart-maker` = ไม่มี --disable-slash-commands รอบเดียว + note, `/api/skill` list/query/name/file และ `../` ถูกปฏิเสธ, หน้าตั้งค่าบันทึกค่าได้ (desktop + มือถือ) ยังไม่ได้วัดโควตาจริงกับ Claude Code และยังไม่รู้ว่าพนักงานจะเรียกเครื่องมือ skill เองบ่อยแค่ไหน
+
+**ผู้ให้บริการอื่น** (Codex, Gemini, Ollama, API, ธ.ค. 2026): `addUsage` เก็บ `provider` แต่ค่าใช้จ่ายเป็น 0 เสมอ ไม่นับโควตา Claude ไม่ใช้แคช/coldStart/โมเดลตามประเภทงาน (`wantModel` คืนโมเดลที่ตั้งไว้ตรงๆ) ยอดรวมในแอปจึงไม่ใช่ค่าใช้จ่ายทั้งหมด ดู docs/providers.md
+
+## โควตาของ AI อื่น
+
+โควตา ChatGPT (Codex) แสดงคู่กับโควตา Claude ในแผงค่าใช้จ่าย และชิปโควตา/แบตมือถือใช้โควตาของ AI ของออฟฟิศ รายละเอียดใน docs/providers.md "โควตา Codex"

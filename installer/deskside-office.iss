@@ -73,11 +73,11 @@ Name: "{userstartup}\Deskside Office"; Filename: "{#PS}"; Parameters: "{#LaunchB
 [Run]
 ; no Claude Code yet: offer to install it (Anthropic's installer, in a window the person watches). Deskside Office opens
 ; from that window once they have signed in, since the server checks for Claude Code when it starts.
-Filename: "{#PS}"; Parameters: "{#ClaudeInstall}"; WorkingDir: "{app}"; Description: "ติดตั้ง Claude Code และเข้าสู่ระบบ (จำเป็นสำหรับงานจริง เสร็จแล้ว Deskside Office จะเปิดเอง)"; Flags: postinstall nowait skipifsilent runhidden; Check: ClaudeMissing
+Filename: "{#PS}"; Parameters: "{#ClaudeInstall}"; WorkingDir: "{app}"; Description: "ติดตั้ง Claude Code และเข้าสู่ระบบ (เฉพาะผู้ที่ต้องการใช้ Claude)"; Flags: postinstall nowait skipifsilent runhidden unchecked; Check: ClaudeMissing
 ; an update from inside the app (lib/update.js runs this installer with /VERYSILENT /RELAUNCH=1): open the office again
 Filename: "{#PS}"; Parameters: "{#Launch}"; WorkingDir: "{app}"; Flags: nowait runhidden; Check: Relaunch
 Filename: "{#PS}"; Parameters: "{#Launch}"; WorkingDir: "{app}"; Description: "เปิด Deskside Office"; Flags: postinstall nowait skipifsilent runhidden; Check: not ClaudeMissing
-Filename: "{#PS}"; Parameters: "{#Launch}"; WorkingDir: "{app}"; Description: "เปิด Deskside Office เลย (โหมดจำลอง จนกว่าจะติดตั้ง Claude Code)"; Flags: postinstall nowait skipifsilent runhidden unchecked; Check: ClaudeMissing
+Filename: "{#PS}"; Parameters: "{#Launch}"; WorkingDir: "{app}"; Description: "เปิด Deskside Office เพื่อเลือกผู้ให้บริการ AI"; Flags: postinstall nowait skipifsilent runhidden; Check: ClaudeMissing
 
 #if StopCmd != ""
 [UninstallRun]
