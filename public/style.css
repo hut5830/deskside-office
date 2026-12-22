@@ -5328,6 +5328,8 @@ dialog.ibx label.bd-auto, dialog.ibx label.bd-start { flex-direction: row; margi
 .bd-ai b { font-size: 13px; color: #ece7ff; }
 .bd-ai small { font-size: 12px; color: #b4acd9; line-height: 1.5; }
 .bd-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.bd-note { width: 100%; box-sizing: border-box; min-height: 74px; max-height: 260px; font-size: 13px; }
+.bd-hasnote { align-self: flex-start; font-size: 11px; color: var(--muted); background: rgba(255,255,255,.06); border-radius: 999px; padding: 1px 8px; }
 .bd-people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .bd-who { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.03); color: var(--text); cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
 .bd-who:hover { border-color: rgba(255,255,255,.25); }

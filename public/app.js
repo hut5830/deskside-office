@@ -1532,36 +1532,52 @@
   const newSession = (e) => !!e.newSession || (e.kind === 'result' && e.mode === 'compact') || (e.kind === 'system' && RESET_TEXT.test(e.text || ''));
   function buildThread(logs) {
     const items = [];
-    let steps = null, taskId = null;
+    /* the steps of each run, found by its taskId. A message sent while another still runs is logged (its line) at once and
+       waits in the queue: the first run's steps and reply come after it. Taking "a new line = the last run is over" showed
+       the first as "หยุดกลางคัน" while it still worked (user 22 Dec 2026). Lines without a taskId (older logs) go to the
+       newest group, as before */
+    const open = [];   // { steps, key }
+    const going = (id) => { const t = id && state.tasks.get(id); return !!t && (t.status === 'running' || t.status === 'queued'); };
+    // runs whose answer comes further down: not over where another message's line comes between (the thread is drawn again
+    // from the whole log, when the first one is done already)
+    const ends = new Set(logs.filter((e) => e.taskId && ['result', 'error', 'ask-q', 'plan-ready'].includes(e.kind)).map((e) => e.taskId));
+    const over = (g) => !going(g.key) && !ends.has(g.key);
+    const groupOf = (e) => {
+      let g = e.taskId ? open.find((x) => x.key === e.taskId) : open[open.length - 1];
+      if (!g) { g = { steps: [], key: e.taskId || null }; open.push(g); }
+      return g;
+    };
+    const take = (e) => { const g = e.taskId ? open.find((x) => x.key === e.taskId) : open[open.length - 1]; if (g) open.splice(open.indexOf(g), 1); return g; };
     for (const e of logs) {
       if (e.kind === 'guest') { items.push({ type: 'guest', e }); continue; }
       if (e.kind === 'handoff-q') { items.push({ type: 'handoff', e }); continue; }
       if (e.kind === 'to-guest') { items.push({ type: 'me', e }); continue; }
       if (e.kind === 'task') {
-        if (steps && steps.length) items.push({ type: 'live', steps, key: taskId, stale: true });
+        // runs that ended without a reply (stopped, the app restarted): their steps stay here, marked; ones still going stay open
+        for (const g of open.slice()) if (over(g)) { if (g.steps.length) items.push({ type: 'live', steps: g.steps, key: g.key, stale: true }); open.splice(open.indexOf(g), 1); }
         items.push({ type: 'me', e });
-        steps = []; taskId = e.taskId || e.id;
+        open.push({ steps: [], key: e.taskId || e.id });
       } else if (['text', 'tool', 'plan', 'warn', 'permit', 'permit-done', 'thought'].includes(e.kind)) {
-        (steps = steps || []).push(e);
-      } else if (e.kind === 'ask-q') {
-        items.push({ type: 'ask', e, steps: steps || [], key: taskId || e.id });
-        steps = null; taskId = null;
-      } else if (e.kind === 'plan-ready') {
-        items.push({ type: 'plan', e, steps: steps || [], key: taskId || e.id });
-        steps = null; taskId = null;
-      } else if (e.kind === 'result' || e.kind === 'error') {
-        items.push({ type: 'reply', e, steps: steps || [], key: taskId || e.id });
-        steps = null; taskId = null;
+        groupOf(e).steps.push(e);
+      } else if (e.kind === 'ask-q' || e.kind === 'plan-ready' || e.kind === 'result' || e.kind === 'error') {
+        const g = take(e);
+        items.push({ type: e.kind === 'ask-q' ? 'ask' : e.kind === 'plan-ready' ? 'plan' : 'reply', e, steps: g ? g.steps : [], key: (g && g.key) || e.taskId || e.id });
       } else if (e.kind === 'system' && e.memo) {
         // the quiet compact is done: what it wrote on the way (older versions logged it) is not a run still going
-        steps = null; taskId = null;
+        for (const g of open.slice()) if (over(g)) open.splice(open.indexOf(g), 1);
         items.push({ type: 'evt', e });
       } else if (!(e.kind === 'system' && RESET_TEXT.test(e.text || ''))) {
         items.push({ type: 'evt', e });
       }
       if (newSession(e)) items.push({ type: 'div', e });
     }
-    if (steps) items.push({ type: 'live', steps, key: taskId });
+    // what is still open: the run going now (its live card); a message waiting its turn has no card (the queue shows it)
+    const many = open.length > 1;
+    for (const g of open) {
+      const t = g.key && state.tasks.get(g.key);
+      if (t && t.status === 'queued' && !g.steps.length) continue;
+      items.push({ type: 'live', steps: g.steps, key: g.key, stale: many && !going(g.key) });
+    }
     return items;
   }
   function guestLiveHTML(host) {
@@ -3984,7 +4000,11 @@ function ibxLinkHTML(s, sync) {
     });
     $('#ibxPlanBox').addEventListener('click', boardClick);
     $('#ibxPlanBox').addEventListener('change', boardChange);
-    $('#ibxPlanBox').addEventListener('input', (e) => { if (e.target.id === 'bdNote') board.note = e.target.value; });
+    $('#ibxPlanBox').addEventListener('input', (e) => {
+      if (e.target.id === 'bdNote') board.note = e.target.value;
+      if (e.target.id === 'bdCardNote' && board.open) { board.notes.set(board.open, e.target.value); bdNoteSoon(); }
+    });
+    $('#ibxPlanBox').addEventListener('focusout', (e) => { if (e.target.id === 'bdCardNote') bdNoteFlush(); });
     $('#ibxPlanBox').addEventListener('submit', (e) => {
       if (!e.target.matches('[data-cp]')) return;
       e.preventDefault();
@@ -4544,7 +4564,20 @@ function ibxLinkHTML(s, sync) {
      and the ones handed out in the last day (by you or by the AI after a pull). A task that is the same work as another rides
      folded under it. Click a card: the panel slides in from the right (move it, priority, the same work, hand it out). Drag a
      card to another column: a waiting one changes its pick (kept on the server), a ticket changes its owner. ---- */
-  const board = { open: '', expand: new Set(), drag: '', note: '', cpAt: 0 };
+  const board = { open: '', expand: new Set(), drag: '', note: '', cpAt: 0, notes: new Map() };
+  /* the card's note to whoever gets it (user 22 Dec 2026: "แนบคำอธิบายเพิ่มก่อนมอบงาน"): typed in the panel, kept on the
+     server in the plan (inbox-plan-set {note}) and put first in the ticket's detail when the card is handed out */
+  const bdNoteOf = (c) => (board.notes.has(c.key) ? board.notes.get(c.key) : (c.p && c.p.note) || '');
+  let bdNoteT = 0;
+  function bdNoteFlush(only) {
+    clearTimeout(bdNoteT);
+    for (const [k, v] of board.notes) {
+      if (only && !only.includes(k)) continue;
+      send({ t: 'inbox-plan-set', key: k, patch: { note: v } });
+      board.notes.delete(k);
+    }
+  }
+  function bdNoteSoon() { clearTimeout(bdNoteT); bdNoteT = setTimeout(() => bdNoteFlush(), 800); }
   const AI_SPARK = '';   // the sparkle went with unslop (3 ธ.ค. 2026); the word AI is enough
   const BD_PRI = { high: 0, normal: 1, low: 2 };
   function boardCards() {
@@ -4591,6 +4624,7 @@ function ibxLinkHTML(s, sync) {
       ${x.kind || x.project || x.extId ? `<span class="bd-top">${x.kind ? `<b class="bd-kind k-${esc(String(x.kind).toLowerCase().replace(/[^a-z]/g, ''))}">${esc(x.kind)}</b>` : ''}${x.project ? `<span class="bd-proj">${esc(x.project)}</span>` : ''}<span class="sp"></span>${x.extId ? `<span class="bd-id">#${esc(x.extId)}</span>` : ''}</span>` : ''}
       <span class="bd-t">${esc(x.title)}</span>
       ${c.tk ? '' : ibxBack(x)}${why ? `<span class="bd-why">${esc(why.slice(0, 140))}</span>` : ''}
+      ${!c.tk && bdNoteOf(c).trim() ? `<span class="bd-hasnote" title="${esc(bdNoteOf(c).slice(0, 200))}">มีหมายเหตุ</span>` : ''}
       <span class="bd-m"><i class="bd-pri p-${esc(c.pri)}"></i>${x.due ? `${ic('calendar')}กำหนด ${ibxDay(x.due)}` : ''}<span class="sp"></span>${tag}${sz ? `<b class="bd-sz s-${esc(c.p.size)}">${sz[0]}</b>` : ''}</span>${hint}${dups}</div>`;
   }
   function renderBoard() {
@@ -4647,9 +4681,11 @@ function ibxLinkHTML(s, sync) {
     const err = P.error && !P.busy ? `<div class="aq-err">AI แบ่งงานไม่สำเร็จ: ${esc(P.error)}</div>` : '';
     const scroll = $('.bd-cols', box) ? $('.bd-cols', box).scrollLeft : 0;
     const nf = document.activeElement && document.activeElement.id === 'bdNote' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+    const cn = document.activeElement && document.activeElement.id === 'bdCardNote' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd, document.activeElement.scrollTop] : null;
     box.innerHTML = `${bar}${copilot}${busy}${err}${elsewhereHTML()}<div class="bd-cols">${cols}</div><div class="bd-scrim${board.open ? ' on' : ''}" data-bd="close"></div><aside class="bd-panel${board.open ? ' on' : ''}" aria-label="รายละเอียดงาน">${board.open ? bdPanelHTML(cards) : ''}</aside>`;
     if (scroll) $('.bd-cols', box).scrollLeft = scroll;
     if (nf) { const i = $('#bdNote'); i.focus(); i.setSelectionRange(nf[0], nf[1]); }
+    if (cn && $('#bdCardNote')) { const i = $('#bdCardNote'); i.focus(); i.setSelectionRange(cn[0], cn[1]); i.scrollTop = cn[2]; }
   }
   // a ticket or its run changed: the board (when it is on screen) shows the new state, once per burst
   let boardTimer = 0;
@@ -4681,6 +4717,7 @@ function ibxLinkHTML(s, sync) {
         ${ai}
         <small class="bd-lbl">${c.tk ? 'ย้ายไปให้' : 'ใส่ในคอลัมน์'}</small><div class="bd-people">${people}</div>
         <small class="bd-lbl">ความสำคัญ</small><div class="bd-seg">${Object.entries(PLAN_PRI).reverse().map(([v, t]) => `<button type="button" class="${c.pri === v ? `on p-${v}` : ''}" data-bd-pri="${v}">${t}</button>`).join('')}</div>
+        ${c.tk ? '' : `<label class="bd-lbl" for="bdCardNote">หมายเหตุถึงคนทำ</label><textarea id="bdCardNote" class="bd-note" rows="3" maxlength="4000" placeholder="อธิบายเพิ่มได้ เช่น จุดที่ต้องระวัง หรือวิธีที่อยากให้ทำ แนบไปกับงานตอนมอบ">${esc(bdNoteOf(c))}</textarea>`}
         ${dupList}${same}
       </div>
       <footer class="bd-pf">${foot}</footer>`;
@@ -4700,6 +4737,7 @@ function ibxLinkHTML(s, sync) {
   function bdGo(id) {
     const list = bdGoList(boardCards().filter((c) => c.who === id));
     if (!list.length) return;
+    bdNoteFlush(list.map((c) => c.key));
     for (const c of list) {
       if (c.tk) send({ t: 'ticket-start', id: c.tk.id });
       else send({ t: 'inbox-import', keys: [c.key], assignee: id, priority: c.pri, start: true, quiet: true, reqId: 'plan:' + c.key });
@@ -4709,6 +4747,7 @@ function ibxLinkHTML(s, sync) {
   }
   function bdGive(list) {
     const start = !!(state.inbox.autoAssign || {}).start;
+    bdNoteFlush(list.map((c) => c.key));
     for (const c of list) send({ t: 'inbox-import', keys: [c.key], assignee: c.who || c.ai || null, priority: c.pri, start: !!((c.who || c.ai) && start), quiet: true, reqId: 'plan:' + c.key });
     if (list.length) { chime('done'); toast(list.length > 1 ? `มอบ ${list.length} งานแล้ว` : `สร้างงานแล้ว${list[0].who || list[0].ai ? ` มอบให้${agentName(list[0].who || list[0].ai)}` : ''}`); }
   }

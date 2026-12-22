@@ -2375,7 +2375,8 @@ function livePulse(agent, task, ev, stepLog) {
 
 function handleEvent(agent, task, j) {
   // the quiet compact (task.auto) shows nothing of its run in the chat: only the one line when it is done
-  const stepLog = (e) => { if (!task.auto) addLog(agent.id, e); };
+  // every step says which run it is from: a second message waits in the queue with its line already in the chat (22 Dec 2026)
+  const stepLog = (e) => { if (!task.auto) addLog(agent.id, { taskId: task.id, ...e }); };
   // spoken to (--include-partial-messages): the reply's words as they are written, for the voice to start early
   if (j.type === 'stream_event') {
     const ev = j.event || {};
@@ -2795,14 +2796,14 @@ function requestPermit(agentId, tool, input = {}) {
       const ok = ans.behavior === 'allow';
       broadcast({ t: 'permit-done', id: p.id, allow: ok });
       extWake();
-      addLog(agentId, { kind: 'permit-done', allow: ok, tool: p.tool, text: note || '' });
+      addLog(agentId, { kind: 'permit-done', allow: ok, tool: p.tool, text: note || '', taskId: task.id });
       if (r.current === task.id) setActivity(agentId, ok ? activityOf(p.tool) : 'think', ok ? `${p.tool} ${p.text}` : 'หาทางอื่น');
       resolve(ans);
     };
     p.timer = setTimeout(() => p.answer({ behavior: 'deny', message: `${config.player.name} ไม่ได้ตอบ ข้ามขั้นนี้หรือหาทางอื่น` }, 'ไม่มีคนตอบใน 15 นาที'), PERMIT_WAIT);
     permits.set(p.id, p);
     setActivity(agentId, 'ask', `ขออนุญาต ${p.tool}`);
-    addLog(agentId, { kind: 'permit', permitId: p.id, tool: p.tool, text: p.text });
+    addLog(agentId, { kind: 'permit', permitId: p.id, tool: p.tool, text: p.text, taskId: task.id });
     broadcast({ t: 'permit', permit: publicPermit(p) });
     extWake();   // the extension shows it in Chrome (badge + a notification with allow / deny)
     // the phone can answer straight from the notification, with a token only this request has
@@ -8115,7 +8116,8 @@ function inboxImport(keys, opts = {}) {
   for (const key of keys) {
     const x = inbox.items.find((i) => i.key === key);
     if (!x || inboxTicketHere(x) || dup(x)) continue;   // already a ticket in the system: skipped
-    const tk = createTicket({ title: x.title, detail: inboxDetail(x), priority: priority || x.priority, link: x.url, assignee, createdBy: 'user' });
+    const note = ((planOf().items[key] || {}).note || '').trim();   // the boss's note from the board: read first
+    const tk = createTicket({ title: x.title, detail: (note ? `หมายเหตุจากหัวหน้า:\n${note}\n\n` : '') + inboxDetail(x), priority: priority || x.priority, link: x.url, assignee, createdBy: 'user' });
     Object.assign(x, { ticketId: tk.id, ticketNo: tk.no, projectId: config.activeProject, home: config.activeProject, importedAt: now(), byAi: opts.by === 'ai' });
     made.push(tk.no);
     if (opts.start && tk.assignee && !waitingOn(tk)) startTicket(tk);
@@ -8216,6 +8218,7 @@ async function inboxPlanRun(again, sys, note = '') {
         same: '', why: clip(String(g.why || ''), 160), at: now(),   // (similar tasks are not folded any more: each is its own card)
       };
       // what you set on the board stays (a new run only refreshes the size, order and reason)
+      if (old && old.note) P.items[key].note = old.note;   // your note stays
       if (old && old.mine) Object.assign(P.items[key], { who: old.who, pri: old.pri, mine: true });
       else if (old && old.put && P.items[key].who === old.who) P.items[key].put = true;   // still the same person: stays in that column
       n++;
@@ -8304,7 +8307,10 @@ function planSet(key, patch) {
   if (patch.who !== undefined) p.who = agentById(patch.who) ? String(patch.who) : '';
   if (['high', 'normal', 'low'].includes(patch.pri)) p.pri = patch.pri;
   if (patch.same === '') p.same = '';
-  p.mine = true;   // you set it: a later run does not change it back
+  // your note for whoever gets it (the board's panel, 22 Dec 2026): goes into the ticket's detail when it is handed out.
+  // Only the note changed: the card stays where it is (a note is not a pick)
+  if (typeof patch.note === 'string') p.note = patch.note.replace(/\r/g, '').slice(0, 4000).trim();
+  if (Object.keys(patch).some((k) => k !== 'note')) p.mine = true;   // you set it: a later run does not change it back
   saveInbox(); inboxTell();
 }
 // what the page sees: the plan of the tasks that are still new here
@@ -8466,6 +8472,7 @@ async function tick() {
   let j = null;
   try { j = await (await fetch('/auto-pull/state', { cache: 'no-store', signal: AbortSignal.timeout(5000) })).json(); } catch { /* the app restarts: ask again */ }
   busy = false;
+  if (j && j.phase !== 'done') sm.textContent = j.phase === 'waiting' ? 'รอส่วนเสริมใน Chrome พร้อม (อาจใช้ 1–2 นาทีหลังเปิดเครื่อง) หน้าต่างนี้จะปิดเองเมื่อเสร็จ' : 'ส่วนเสริมกำลังอ่านเว็บงานของคุณ หน้าต่างนี้จะปิดเองเมื่อเสร็จ';
   if (j && j.phase === 'done') end('ดึงงานเสร็จแล้ว', j.error ? 'มีบางเว็บดึงไม่สำเร็จ ดูในกล่องงานเข้า' : 'งานใหม่อยู่ในกล่องงานเข้า');
 }
 setInterval(tick, 2000);
@@ -8490,7 +8497,6 @@ tick();
     return res.end(JSON.stringify(busyState()));
   }
   if (url.pathname === '/api/shutdown' && req.method === 'POST' && local) {
-  if (j && j.phase !== 'done') sm.textContent = j.phase === 'waiting' ? 'รอส่วนเสริมใน Chrome พร้อม (อาจใช้ 1–2 นาทีหลังเปิดเครื่อง) หน้าต่างนี้จะปิดเองเมื่อเสร็จ' : 'ส่วนเสริมกำลังอ่านเว็บงานของคุณ หน้าต่างนี้จะปิดเองเมื่อเสร็จ';
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end('{"ok":true}');
     console.log('      ปิดตามคำสั่งจากตัวเปิดแอป');
