@@ -7332,7 +7332,7 @@ const verLess = (a, b) => { const x = String(a).split('.').map(Number), y = Stri
 function markExtSeen() {
   extSeen = now();
   if (extSeen - (Number(inbox.extSeen) || 0) > 60000) { inbox.extSeen = extSeen; saveInbox(); }
-  if (!extWasLive) { extWasLive = true; inboxTell(); }
+  if (!extWasLive) { extWasLive = true; inboxTell(); setTimeout(autoTick, 0); }   // back: the morning pull starts now, not at the next minute's check
 }
 setInterval(() => { if (extWasLive && !extLive()) { extWasLive = false; inboxTell(); } }, 20000);
 const inboxIsNew = (x, dup) => !x.gone && !inboxTicketHere(x) && !dup(x);
@@ -8490,6 +8490,7 @@ tick();
     return res.end(JSON.stringify(busyState()));
   }
   if (url.pathname === '/api/shutdown' && req.method === 'POST' && local) {
+  if (j && j.phase !== 'done') sm.textContent = j.phase === 'waiting' ? 'รอส่วนเสริมใน Chrome พร้อม (อาจใช้ 1–2 นาทีหลังเปิดเครื่อง) หน้าต่างนี้จะปิดเองเมื่อเสร็จ' : 'ส่วนเสริมกำลังอ่านเว็บงานของคุณ หน้าต่างนี้จะปิดเองเมื่อเสร็จ';
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end('{"ok":true}');
     console.log('      ปิดตามคำสั่งจากตัวเปิดแอป');
