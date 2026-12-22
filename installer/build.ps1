@@ -31,7 +31,7 @@ $skip = @(
   '^office\.config\.(?!example\.json$)',   # the owner's config and its backups (private links, local paths)
   '^office\.config\.json$',
   '^CLAUDE\.md$', '^docs/', '^agent-office-knowledge\.md$',   # notes for whoever develops this, with the owner's details
-  '^installer/', '^dist/', '^site/', '^\.superdesign/', '^\.claude/', '^\.github/',
+  '^installer/', '^dist/', '^site/', '^\.superdesign/', '^\.claude/', '^\.github/(?!release-notes/)',   # release notes ship: the app shows them (lib/whatsnew.js)
   '^data/', '^workspace/', '^node_modules/'
 )
 $n = 0

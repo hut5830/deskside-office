@@ -51,3 +51,5 @@
 ## โควตาของ AI อื่น
 
 โควตา ChatGPT (Codex) แสดงคู่กับโควตา Claude ในแผงค่าใช้จ่าย และชิปโควตา/แบตมือถือใช้โควตาของ AI ของออฟฟิศ รายละเอียดใน docs/providers.md "โควตา Codex"
+
+**โควตาใต้คำตอบกลับมาแล้ว** (18 ธ.ค. 2026 ผู้ใช้ขอ รองรับ Codex ด้วย): `.msg-foot` ของคำตอบแสดง `replyQuota(e)` = "5 ชม. 41% (+2%)" (ขยับ 0 = "+<1%", รอ = "5 ชม. …", อ่านไม่ได้เกิน 3 นาที = ไม่แสดง) ไม่มี tokens/โมเดล (ยังตามที่ผู้ใช้ขอให้แชทไม่มีเรื่อง token) server: `sessionPct(p)` / `quotaFill(p)` แยกตาม AI (`e.provider` ไม่มี = claude) งาน Codex จด `task.q0` จาก `quotas.codex` ตอนเริ่ม (เก่าเกิน 1 นาที = อ่านใหม่) `runMeta` ใส่ `qWait` ให้ Codex เฉพาะตอน `quotas.codex.ok` และ `refreshCodexQuota` เรียก `quotaFill('codex')` ทดสอบโหมดจำลองกับโควตา Claude จริง: 14% → patch q1 14 ส่วน Codex ยังไม่ได้ลองกับงานจริง

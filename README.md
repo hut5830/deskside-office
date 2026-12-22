@@ -97,7 +97,7 @@ npm start          # http://localhost:4173
 ### 2. Your first task
 
 1. **Set a PIN** (4–6 digits). It unlocks the office on every device.
-2. **Choose the AI** the team runs on: Claude, ChatGPT (Codex CLI), Gemini CLI, Ollama or a chat-completions API, then a model. Change it later in Settings → **โมเดลและค่าใช้จ่าย**, or per teammate.
+2. **Choose the AI** the team runs on: Claude, ChatGPT (Codex CLI), Gemini CLI, Ollama or a chat-completions API, then a model. Change it later in Settings → **AI และบัญชี**, or per teammate.
 3. **Add your project:** click the project name at the top left, then **เพิ่มโปรเจกต์** (add project), and choose its folder.
 4. **Create a task:** click **งานใหม่** (new task) and pick who does it. Or click a teammate and just type.
 5. **Approve the plan.** New tasks start with a plan, before any file is touched.
@@ -137,7 +137,7 @@ What it can read, and why: [extension/README.md](extension/README.md).
 
 **Safety.** Agents edit real files, so keep your project in git. Allow commands one by one (like `Bash(npm test:*)`) instead of "allow everything", and treat the phone QR code like a password. Some features you switch on yourself keep a key or a token. Exactly what is kept, where, and how to block `.env`: [SECURITY.md](SECURITY.md).
 
-**Cost.** Every task, chat message and meeting turn is a Claude Code run on your plan's quota or API credits. Most of the team starts on Opus; choose a lighter model in Settings → **โมเดลและค่าใช้จ่าย**. One thing runs by itself: a short tech-news search each morning.
+**Cost.** Every task, chat message and meeting turn is a Claude Code run on your plan's quota or API credits. Most of the team starts on Opus; choose a lighter model in Settings → **โมเดล**. One thing runs by itself: a short tech-news search each morning.
 
 <details>
 <summary><b>What leaves your computer</b></summary>
@@ -167,7 +167,7 @@ Phone notifications, e-mail alerts, calendar and cloud voices contact their own 
 
 Anything else: [open an issue](https://github.com/hut5830/deskside-office/issues).
 
-**Update:** installed copies show an update button at the top when a new version is out. From source: `git pull`, then `npm install`.
+**Update:** installed copies show an update button at the top when a new version is out. From source: `git pull`, then `npm install`. After an update the app shows what changed once; see it again any time in **Settings → About → What's new**.
 
 **Uninstall:** Windows Settings → Apps. It asks before deleting your data. The installed app lives in `%LOCALAPPDATA%\Programs\Deskside Office`.
 

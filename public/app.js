@@ -337,6 +337,8 @@
         setTimeout(askOfficeAI);
         state.update = msg.update || null;
         renderUpd();
+        state.whatsNew = msg.whatsNew || null;
+        setTimeout(whatsNewAuto, 2500);
         state.mail = msg.mail || null;
         // settings open: only the status line follows (the fields keep what is being typed)
         if (state.mail && $('#settingsDialog').open && $('#mailStatus')) { mailStatus(); if (state.mail.hasPass) $('#mailPass').placeholder = 'บันทึกไว้แล้ว (วางใหม่ถ้าต้องการเปลี่ยน)'; }
@@ -537,6 +539,7 @@
       case 'quotas': state.quotas = msg.quotas || {}; renderCost(); break;
       case 'media': setMedia(msg.m); break;
       case 'update': state.update = msg.u; renderUpd(); break;
+      case 'whatsnew': showWhatsNew(msg); break;
       case 'srv': onServer(msg.server); break;
       case 'ci': {
         const prev = state.ci && state.ci.status;
@@ -1807,6 +1810,17 @@
   // the conversation follows the newest message (also while the reply grows, the live card appears or pictures load)
   // until you scroll up to read; scrolling back to the bottom follows again
   const chatStick = { on: true, auto: 0 };
+  // the 5-hour quota under a reply (Claude, or Codex for a Codex reply): where it stands after the reply and how far it moved
+  // since the reply started. Read ~20 s after the run ends (log-patch), so it may say "…" for a moment
+  function replyQuota(e) {
+    if (!e.qWait && e.q1 == null) return '';
+    const who = e.provider === 'codex' ? 'ChatGPT' : 'Claude';
+    if (e.q1 == null && Date.now() - e.ts > 3 * 60000) return '';   // the quota could not be read: say nothing
+    if (e.q1 == null) return `<span class="msg-q" title="กำลังอ่านโควตา ${who} รอบ 5 ชั่วโมง">5 ชม. …</span>`;
+    const d = e.q0 != null ? e.q1 - e.q0 : null;
+    const moved = d == null ? '' : d > 0 ? ` (+${d}%)` : ' (+&lt;1%)';
+    return `<span class="msg-q" title="โควตา ${who} รอบ 5 ชั่วโมง ใช้ไป ${e.q1}% หลังคำตอบนี้${d == null ? '' : ` ขยับ ${Math.max(0, d)}% ระหว่างที่ทำ (รวมงานอื่นและการใช้ ${who} ที่อื่นในช่วงเดียวกัน)`}">5 ชม. ${e.q1}%${moved}</span>`;
+  }
   function renderThread(forceBottom) {
     const a = state.agents.get(state.chatWith);
     if (!a) return;
@@ -1841,7 +1855,7 @@
             ${(e.takes || []).map((k) => `<div class="take-chip">รับงาน: ${esc(k.title)}${k.to !== a.id ? ` → ${esc(agentName(k.to))}` : ''}</div>`).join('')}
             ${cs && cs.files ? `<button type="button" class="files" data-task="${esc(e.taskId)}">แก้ ${cs.files} ไฟล์ <span class="plus">+${cs.add}</span> <span class="minus">−${cs.del}</span><span class="go">ดู diff ›</span></button>` : ''}
             ${stepsHTML(it.steps, it.key, 'ดูสิ่งที่ทำ')}</div>
-            <div class="msg-foot"><span class="time">${clock(e.ts)}</span>${badge}${e.text ? copyBtn(e.text, 'คัดลอกข้อความ') : ''}</div></div></li>`;
+            <div class="msg-foot"><span class="time">${clock(e.ts)}</span>${badge}${replyQuota(e)}${e.text ? copyBtn(e.text, 'คัดลอกข้อความ') : ''}</div></div></li>`;
         }
         if (it.type === 'ask') {
           const e = it.e;
@@ -3104,7 +3118,7 @@
     function gateHTML(p, g) {
       const acc = accOf(p), n = vendorOf(p).name;
       if (g === 'free') return '';
-      if (g === 'in') return `<div class="ai-acct"><span class="acc-av">${esc((acc.email || n)[0].toUpperCase())}</span><span class="who"><b>${esc(acc.email || acc.method || 'Sign in แล้ว')}</b><small>Sign in กับ ${esc(n)} แล้ว เปลี่ยนบัญชีได้ที่ ตั้งค่า → บัญชี AI</small></span>${acc.plan ? `<em class="plan">${esc(acc.plan)}</em>` : ''}</div>`;
+      if (g === 'in') return `<div class="ai-acct"><span class="acc-av">${esc((acc.email || n)[0].toUpperCase())}</span><span class="who"><b>${esc(acc.email || acc.method || 'Sign in แล้ว')}</b><small>Sign in กับ ${esc(n)} แล้ว เปลี่ยนบัญชีได้ที่ ตั้งค่า → AI และบัญชี</small></span>${acc.plan ? `<em class="plan">${esc(acc.plan)}</em>` : ''}</div>`;
       if (g === 'missing') return `<div class="ai-lock"><b>ยังไม่ได้ติดตั้ง ${CLI_NAME[p]}</b><p>${CLI_HELP[p]}</p><button type="button" class="btn small" data-gate="recheck">ตรวจอีกครั้ง</button></div>`;
       if (g === 'wait') return `<div class="ai-lock wait"><b>รอ Sign in ในหน้าต่างที่เปิดขึ้น…</b><p>ล็อกอินในเบราว์เซอร์ให้เสร็จ แล้วช่องเลือกโมเดลจะเปิดเอง</p><button type="button" class="btn small ghost" data-gate="cancel">ยกเลิก</button></div>`;
       return `<div class="ai-lock"><b>Sign in ${esc(n)} ก่อนเลือกโมเดล</b><p>หน้าต่างของ ${CLI_NAME[p]} จะเปิดขึ้นและพาไปล็อกอินในเบราว์เซอร์ ออฟฟิศไม่เห็นรหัสผ่าน</p>${isLocal() ? `<span class="ai-lock-do"><button type="button" class="btn ai-signin" data-gate="signin">Sign in ด้วยบัญชี ${esc(n)}</button><button type="button" class="btn small ghost" data-gate="recheck">ตรวจอีกครั้ง</button></span>` : '<p>Sign in ได้จากคอมเครื่องหลักเท่านั้น</p>'}</div>`;
@@ -3584,7 +3598,7 @@
     $('#peekIntro').textContent = msg.intro;
     $('#peekIntroSize').textContent = tok(msg.intro);
     $('#peekEach').textContent = msg.each;
-    // the rules go in full every N messages (settings → สิ่งที่ส่งให้ AI ทุกรอบ); the messages between carry the short form
+    // the rules go in full every N messages (settings → ความจำและค่าใช้จ่าย); the messages between carry the short form
     $('#peekEachSize').textContent = msg.brief && msg.every > 1 ? `${tok(msg.each)} ทุก ${msg.every} ข้อความ ระหว่างนั้น ${tok(msg.brief)}` : tok(msg.each);
     $('#peekDialog').showModal();
   }
@@ -5458,8 +5472,62 @@ function ibxLinkHTML(s, sync) {
   }
   const setSecs = $$('.set-sec', sform);
   let setCurrent = sessionStorage.getItem('ao.setSec') || 'me';
-  const SET_IC = { me: 'user', office: 'building', model: 'chip', reach: 'layers', perm: 'shield', flow: 'workflow', auto: 'timer', cal: 'link', mail: 'mail', mobile: 'smartphone', lock: 'lock', display: 'monitor', sound: 'bell', voice: 'mic', help: 'keyboard' };
-  $('#setNav').insertAdjacentHTML('beforeend', setSecs.map((s) => (s.dataset.group ? `<div class="set-nav-g">${esc(s.dataset.group)}</div>` : '') + `<button type="button" data-sec="${s.dataset.sec}"><span class="sn-ico">${ic(SET_IC[s.dataset.sec] || 'dot')}</span><span>${esc(s.dataset.title)}</span></button>`).join(''));
+  const SET_IC = { lang: 'globe', me: 'user', office: 'building', ai: 'bot', model: 'chip', reach: 'layers', perm: 'shield', flow: 'workflow', auto: 'timer', notify: 'bell', cal: 'calendar', editor: 'code', mobile: 'smartphone', lock: 'lock', display: 'monitor', sound: 'volume', voice: 'mic', help: 'keyboard', about: 'help' };
+  // grouped by what you come to change (18 ธ.ค. 2026, docs/ui.md "ตั้งค่า"): a search box, and the current value under some titles
+  $('#setNav').insertAdjacentHTML('beforeend', '<input type="search" class="set-search" id="setSearch" placeholder="ค้นหาการตั้งค่า" aria-label="ค้นหาการตั้งค่า" autocomplete="off" spellcheck="false">'
+    + setSecs.map((s) => (s.dataset.group ? `<div class="set-nav-g">${esc(s.dataset.group)}</div>` : '') + `<button type="button" data-sec="${s.dataset.sec}"><span class="sn-ico">${ic(SET_IC[s.dataset.sec] || 'dot')}</span><span class="sn-t"><span>${esc(s.dataset.title)}</span><small class="sn-sum" hidden></small></span></button>`).join(''));
+  const optText = (sel) => (sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent.replace(/\s*\(.*\)\s*$/, '').trim() : '');
+  const SET_SUM = {
+    lang: () => optText(sform.lang),
+    ai: () => (state.config && state.config.ai ? aiName(state.config.ai.provider) : 'Claude'),
+    perm: () => optText(sform.permissionMode),
+    notify: () => { const on = [sform.notify.checked && 'บนจอ', $('#pushOn').checked && 'มือถือ', $('#mailOn') && $('#mailOn').checked && 'อีเมล'].filter(Boolean); return on.length ? on.join(' · ') : 'ปิดอยู่'; },
+    cal: () => (state.calendar && state.calendar.configured ? 'เชื่อมแล้ว' : 'ยังไม่เชื่อม'),
+    mobile: () => ($('#remoteEnabled').checked ? 'มือถือเข้าได้' : 'ปิดอยู่'),
+    display: () => optText(sform.quality),
+  };
+  function renderSetSums() {
+    for (const [id, f] of Object.entries(SET_SUM)) {
+      const el = $(`#setNav button[data-sec="${id}"] .sn-sum`);
+      let v = '';
+      try { v = f() || ''; } catch { /* a field not filled yet */ }
+      if (el) { el.textContent = v; el.hidden = !v; }
+    }
+  }
+  sform.addEventListener('change', () => setTimeout(renderSetSums));
+  // search: every word typed must be in the section (its title, description, labels, hints and choices)
+  const setQuery = () => $('#setSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const secMatch = (s, q) => { const t = `${s.dataset.title} ${s.dataset.desc} ${s.textContent}`.toLowerCase(); return q.every((w) => t.includes(w)); };
+  function filterSet() {
+    const q = setQuery();
+    let lastG = null, gHas = false, first = null;
+    for (const el of $('#setNav').children) {
+      if (el.classList.contains('set-nav-g')) { if (lastG) lastG.hidden = !gHas; lastG = el; gHas = false; continue; }
+      if (el.tagName !== 'BUTTON') continue;
+      const ok = !q.length || secMatch(setSecs.find((s) => s.dataset.sec === el.dataset.sec), q);
+      el.hidden = !ok;
+      if (ok) { gHas = true; first = first || el.dataset.sec; }
+    }
+    if (lastG) lastG.hidden = !gHas;
+    $('#setNav').classList.toggle('no-hit', !!q.length && !first);
+    return first;
+  }
+  $('#setSearch').addEventListener('input', () => { const first = filterSet(); if (!first) $$('.set-hit', sform).forEach((x) => x.classList.remove('set-hit')); if (first && setQuery().length && !secMatch(setSecs.find((s) => s.dataset.sec === setCurrent), setQuery())) showSet(first); else if (first) showSet(setCurrent); });
+  $('#setSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); const first = filterSet(); if (first) showSet(first); }
+    if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; filterSet(); }
+  });
+  // with a search: bring the first matching setting into view and mark it for a moment
+  function markSetHit(sec) {
+    const q = setQuery();
+    $$('.set-hit', sform).forEach((x) => x.classList.remove('set-hit'));
+    if (!q.length) return;
+    const hit = $$('.set-row, label, .set-card-h, summary, .about-app', sec).find((x) => x.offsetParent && q.every((w) => x.textContent.toLowerCase().includes(w)));
+    if (!hit) return;
+    hit.classList.add('set-hit');
+    hit.scrollIntoView({ block: 'center' });
+    setTimeout(() => hit.classList.remove('set-hit'), 1800);
+  }
   function showSet(id) {
     if (!setSecs.some((s) => s.dataset.sec === id)) id = 'me';
     setCurrent = id;
@@ -5472,6 +5540,7 @@ function ibxLinkHTML(s, sync) {
     $('#setBody').scrollTop = 0;
     const nb = $(`#setNav button[data-sec="${id}"]`);
     if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    markSetHit(sec);
     if (id === 'lock') renderLockSet();
     if (id === 'display') {
       for (const input of sform.office25Style) Office.previewOffice(input.nextElementSibling, input.value);
@@ -5485,7 +5554,7 @@ function ibxLinkHTML(s, sync) {
   function nightNote() {
     const on = sform.nightOn.checked, a = sform.nightFrom.value || '18:00', b = sform.nightUntil.value || '06:00';
     $$('.night-times input').forEach((i) => { i.disabled = !on; });
-    $('#nightNote').textContent = !on ? 'ปิดอยู่: บทสนทนาจะไม่ถูกล้างเองตามเวลา (ยังเริ่มใหม่เมื่อแคชหมดได้ถ้าเปิด "เริ่มบทสนทนาใหม่เมื่อแคชหมด" ในหมวดโมเดลและค่าใช้จ่าย)'
+    $('#nightNote').textContent = !on ? 'ปิดอยู่: บทสนทนาจะไม่ถูกล้างเองตามเวลา (ยังเริ่มใหม่เมื่อแคชหมดได้ถ้าเปิด "เริ่มบทสนทนาใหม่เมื่อแคชหมด" ในหมวดความจำและค่าใช้จ่าย)'
       : a === b ? 'ล้างได้ทั้งวัน (เวลาเริ่มกับเวลาจบเท่ากัน)' : `ทำงานทุกวัน ${a}–${b} น.${a > b ? ' (ข้ามเที่ยงคืน)' : ''} เช็กทุก 5 นาที`;
   }
   for (const n of ['nightOn', 'nightFrom', 'nightUntil']) sform[n].addEventListener('input', nightNote);
@@ -5530,7 +5599,7 @@ function ibxLinkHTML(s, sync) {
     $('#mailTest').addEventListener('click', () => { mailSave(); send({ t: 'mail-test' }); toast('กำลังส่งอีเมลทดสอบ…'); });
   }
 
-  // settings → สิ่งที่ส่งให้ AI ทุกรอบ: skills and connectors only when a run needs them, the chat rules in full every N messages
+  // settings → ความจำและค่าใช้จ่าย: skills and connectors only when a run needs them, the chat rules in full every N messages
   let reachData = null;
   const REACH_RUN = 25;   // the example conversation the rules line counts with
   function reachHow() {
@@ -5603,14 +5672,16 @@ function ibxLinkHTML(s, sync) {
     renderInstall();
     renderPush();
     const local = !state.client || state.client.local;
-    $('#quitApp').hidden = !local;
+    $('#quitCard').hidden = !local;
     $('#remoteEnabled').closest('label').hidden = !local;
     $('#remoteAwake').closest('label').hidden = !local;
     $('#tsServe').closest('label').hidden = !local;
     voiceCardLocal(local);
     if (local) { $('#remoteBody').innerHTML = $('#tsBody').innerHTML = '<p class="remote-note">กำลังโหลด…</p>'; send({ t: 'remote-info' }); send({ t: 'ts-info' }); send({ t: 'voice-info' }); }
     else $('#remoteBody').innerHTML = $('#tsBody').innerHTML = '<p class="remote-note">คุณกำลังใช้จากอุปกรณ์อื่น ตั้งค่านี้ได้จากคอมเท่านั้น</p>';
-    showSet(focus === 'cal' ? 'cal' : focus === 'install' ? 'mobile' : focus === 'help' ? 'help' : setCurrent);
+    $('#setSearch').value = '';
+    filterSet();
+    showSet(focus === 'cal' ? 'cal' : focus === 'install' ? 'mobile' : focus === 'help' ? 'help' : focus === 'ai' ? 'ai' : setCurrent);
     if (focus === 'cal') setTimeout(() => sform.calUrl.focus(), 50);
     const pl = state.config.player;
     sform.playerName.value = pl.name;
@@ -5634,6 +5705,7 @@ function ibxLinkHTML(s, sync) {
     for (const [k, name] of Object.entries(MF)) fillKindModel(sform[name], (st.modelFor || {})[k] || '');
     defaultModel.set('claude', st.model || '', st.effort || '');
     sform.cheapMeetings.checked = st.cheapMeetings !== false;
+    sform.newsAuto.checked = st.newsAuto !== false;
     sform.askPermission.checked = st.askPermission !== false;
     sform.chrome.checked = !!st.chrome;
     sform.planFirst.checked = !!st.planFirst;
@@ -5668,6 +5740,7 @@ function ibxLinkHTML(s, sync) {
     const ul = $('#roomList');
     ul.innerHTML = '';
     state.config.rooms.forEach((r) => ul.appendChild(roomRow(r)));
+    renderSetSums();
     sdlg.showModal();
   }
   sform.permissionMode.addEventListener('change', updatePermNote);
@@ -5690,7 +5763,7 @@ function ibxLinkHTML(s, sync) {
     const rooms = [...$('#roomList').children].map((li) => ({ id: li.dataset.id || null, color: li.querySelector('input[type=color]').value, name: li.querySelector('input[type=text]').value }));
     if (rooms.some((r) => !r.name.trim())) { showSet('office'); return toast('ตั้งชื่อให้ทุกห้องก่อนบันทึก', 'error'); }
     if (!sform.officeName.value.trim()) { showSet('office'); sform.officeName.focus(); return toast('ตั้งชื่อออฟฟิศด้วย', 'error'); }
-    if (!sform.editorCommand.value.trim()) { showSet('cal'); sform.editorCommand.focus(); return toast('ใส่คำสั่งเปิด editor ด้วย เช่น code', 'error'); }
+    if (!sform.editorCommand.value.trim()) { showSet('editor'); sform.editorCommand.focus(); return toast('ใส่คำสั่งเปิด editor ด้วย เช่น code', 'error'); }
     voice.lang = sform.voiceLang.value;
     voice.autoSend = sform.voiceAuto.checked;
     localStorage.setItem('ao.voiceLang', voice.lang);
@@ -5740,7 +5813,7 @@ function ibxLinkHTML(s, sync) {
       officeAI: state.client.local ? officeAI : undefined,
       calendar: { icsUrl: calUrl, clear: calClear, days: Number(sform.calDays.value), refreshMin: Number(sform.calRefresh.value) },
       lang: sform.lang.value, officeName: sform.officeName.value, charStyle: sform.charStyle.value, officeLook: sform.officeLook.value, officeSurround: sform.officeSurround.value, permissionMode: sform.permissionMode.value, allowedTools: sform.allowedTools.value.split('\n'),
-      model: defaultModel.get(), modelFor: Object.fromEntries(Object.entries(MF).map(([k, name]) => [k, sform[name].value])), effort: sform.effort.value, cheapMeetings: sform.cheapMeetings.checked, askPermission: sform.askPermission.checked, chrome: sform.chrome.checked, planFirst: sform.planFirst.checked, askFirst: sform.askFirst.checked, coldReset: sform.coldReset.checked, autoCompact: sform.autoCompact.checked, caveman: sform.caveman.checked, peerReview: sform.peerReview.checked, approveSplit: sform.approveSplit.checked,
+      model: defaultModel.get(), modelFor: Object.fromEntries(Object.entries(MF).map(([k, name]) => [k, sform[name].value])), effort: sform.effort.value, cheapMeetings: sform.cheapMeetings.checked, newsAuto: sform.newsAuto.checked, askPermission: sform.askPermission.checked, chrome: sform.chrome.checked, planFirst: sform.planFirst.checked, askFirst: sform.askFirst.checked, coldReset: sform.coldReset.checked, autoCompact: sform.autoCompact.checked, caveman: sform.caveman.checked, peerReview: sform.peerReview.checked, approveSplit: sform.approveSplit.checked,
       editorCommand: sform.editorCommand.value, rooms, player: { name: sform.playerName.value, look: playerLook() },
       skills: sform.skills.value, connectors: sform.connectors.value, connectorWords: sform.connectorWords.value.split(/[,\n]/).map((w) => w.trim()).filter(Boolean), rulesEvery: Number(sform.rulesEvery.value) || 10,
       nightReset: { on: sform.nightOn.checked, from: sform.nightFrom.value || '18:00', until: sform.nightUntil.value || '06:00' },
@@ -7736,7 +7809,7 @@ function ibxLinkHTML(s, sync) {
     if (standalone()) { box.innerHTML = '<p class="remote-note">เปิดเป็นแอปเต็มจออยู่แล้ว</p>'; return; }
     if (iconInTab()) {
       box.innerHTML = `<p class="remote-note">ไอคอนนี้เป็น<b>ทางลัด</b> เพราะลิงก์เป็น http (Chrome บน Android สร้างแอปจริงได้เฉพาะ https แม้ตั้ง flag แล้ว) ระบบจะเปิดเต็มจอให้เองเมื่อแตะจอ ถ้าปัดย้อนกลับแล้วหลุดเต็มจอ แตะจออีกครั้ง</p>
-        <p class="remote-note">อยากได้แอปจริงที่เปิดมาเต็มจอทันที: ใช้ลิงก์ https จาก ตั้งค่า → Tailscale บนคอม แล้วติดตั้งใหม่</p>`;
+        <p class="remote-note">อยากได้แอปจริงที่เปิดมาเต็มจอทันที: ใช้ลิงก์ https จาก ตั้งค่า → มือถือ → Tailscale บนคอม แล้วติดตั้งใหม่</p>`;
       return;
     }
     if (installPrompt) {
@@ -7750,7 +7823,7 @@ function ibxLinkHTML(s, sync) {
     }
     const origin = location.origin;
     box.innerHTML = `<p class="remote-note">Chrome ให้ติดตั้งเป็นแอปเต็มจอได้เฉพาะลิงก์ <b>https</b> ลิงก์ที่ใช้อยู่ตอนนี้เป็น http จึงเพิ่มได้แค่ทางลัดที่เปิดในเบราว์เซอร์ เลือกทำทางใดทางหนึ่ง:</p>
-      <p class="remote-note"><b>ทาง 1 (แนะนำ):</b> ใช้ลิงก์ https จาก ตั้งค่า → Tailscale บนคอม ใช้นอกบ้านได้ด้วย</p>
+      <p class="remote-note"><b>ทาง 1 (แนะนำ):</b> ใช้ลิงก์ https จาก ตั้งค่า → มือถือ → Tailscale บนคอม ใช้นอกบ้านได้ด้วย</p>
       <p class="remote-note"><b>ทาง 2 บอก Chrome ว่าเชื่อลิงก์นี้</b> (ทำครั้งเดียว):</p>
       <ol class="remote-note install-steps">
         <li>เปิดแท็บใหม่ แล้ววางที่อยู่นี้ในช่อง URL <button type="button" class="btn small ghost" data-copy="chrome://flags/#unsafely-treat-insecure-origin-as-secure">คัดลอก</button><br><code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
@@ -8349,6 +8422,52 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   }
   $('#updBtn').addEventListener('click', updClick);
   $('#updCheck').addEventListener('click', () => send({ t: 'update-check' }));
+
+  /* ================= มีอะไรใหม่ (lib/whatsnew.js) ================= */
+  // release notes: a popup once after an update (this computer only), and any time from settings or the command palette.
+  // The notes are the GitHub Release text (English), not translated
+  const wnDlg = $('#whatsNewDialog');
+  let wnAuto = false, wnAsked = false;
+  const verCmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; return 0; };
+  function wnMd(s) {
+    const inl = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    const out = [];
+    let list = false;
+    for (const ln of String(s || '').split('\n')) {
+      const li = /^\s*[-*]\s+(.*)$/.exec(ln), h = /^#{1,6}\s+(.*)$/.exec(ln);
+      if (!li && list) { out.push('</ul>'); list = false; }
+      if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inl(li[1])}</li>`); } else if (h) { if (!/^what'?s new$/i.test(h[1].trim())) out.push(`<h4>${inl(h[1])}</h4>`); } else if (ln.trim()) out.push(`<p>${inl(ln)}</p>`);
+    }
+    if (list) out.push('</ul>');
+    return out.join('');
+  }
+  function openWhatsNew() { wnAuto = false; send({ t: 'whatsnew-get' }); }
+  // once the page has settled and nothing else is open (the first-start AI picker, a dialog): ask for the notes
+  function whatsNewAuto() {
+    const w = state.whatsNew;
+    if (wnAsked || !w || !w.show || (state.client && state.client.local === false)) return;
+    if (Array.from($$('dialog[open]')).some((d) => d.id !== 'chat')) { setTimeout(whatsNewAuto, 4000); return; }
+    wnAsked = true; wnAuto = true;
+    send({ t: 'whatsnew-get' });
+  }
+  function showWhatsNew(m) {
+    const all = m.notes || [];
+    const notes = wnAuto && m.seen ? all.filter((n) => verCmp(n.version, m.seen) > 0) : all;
+    if (wnAuto && !notes.length) { wnAuto = false; send({ t: 'whatsnew-seen' }); return; }
+    $('#wnTitle').textContent = wnAuto ? `อัปเดตเป็นเวอร์ชัน ${m.current} แล้ว` : 'มีอะไรใหม่';
+    $('#wnSub').textContent = wnAuto ? 'สิ่งที่เปลี่ยนในเวอร์ชันนี้ · ดูย้อนหลังได้ที่ ตั้งค่า → เกี่ยวกับ → มีอะไรใหม่' : `ตอนนี้ใช้เวอร์ชัน ${m.current}`;
+    $('#wnList').innerHTML = notes.length
+      ? notes.map((n) => `<section class="wn-ver"><div class="wn-tag"><b>v${esc(n.version)}</b>${n.version === m.current ? '<span>เวอร์ชันนี้</span>' : ''}</div><div class="wn-body">${wnMd(n.body)}</div></section>`).join('')
+      : '<p class="wn-empty">ยังไม่มี release note</p>';
+    $('#wnList').scrollTop = 0;
+    if (!wnDlg.open) wnDlg.showModal();
+  }
+  wnDlg.addEventListener('close', () => { if (wnAuto) { wnAuto = false; send({ t: 'whatsnew-seen' }); if (state.whatsNew) state.whatsNew.show = false; } });
+  $('#wnX').addEventListener('click', () => wnDlg.close());
+  $('#wnOk').addEventListener('click', () => wnDlg.close());
+  wnDlg.addEventListener('click', (e) => { if (e.target === wnDlg) wnDlg.close(); });
+  $('#wnOpen').addEventListener('click', openWhatsNew);
 
   function setMedia(m) {
     if (!m) return;
@@ -9162,7 +9281,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     if (!pushOk()) {
       on.checked = false; on.disabled = true;
       note.textContent = !window.isSecureContext
-        ? 'เครื่องนี้เปิดผ่าน http จึงใช้ push ไม่ได้ บนมือถือให้เปิดผ่านลิงก์ https ของ Tailscale (ตั้งค่า → Tailscale บนคอม) แล้วเปิดสวิตช์นี้บนมือถือ'
+        ? 'เครื่องนี้เปิดผ่าน http จึงใช้ push ไม่ได้ บนมือถือให้เปิดผ่านลิงก์ https ของ Tailscale (ตั้งค่า → มือถือ → Tailscale บนคอม) แล้วเปิดสวิตช์นี้บนมือถือ'
         : /iPhone|iPad/.test(navigator.userAgent) ? 'บน iPhone ต้องติดตั้งเป็นแอปก่อน (แชร์ → เพิ่มไปยังหน้าจอโฮม) แล้วเปิดจากไอคอน' : 'เบราว์เซอร์นี้ไม่รองรับ push';
       return;
     }
@@ -10926,7 +11045,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   function renderCodemap(light) {
     const d = cm.data;
     const msg = $('#cmMsg');
-    if (!d) { msg.hidden = false; msg.textContent = cm.failed ? 'สแกนโปรเจกต์ไม่สำเร็จ ถ้าเพิ่งอัปเดตแอป ให้ออกจากแอป (ตั้งค่า → ออกจากแอป) แล้วเปิดใหม่' : 'กำลังสแกนโปรเจกต์…'; return; }
+    if (!d) { msg.hidden = false; msg.textContent = cm.failed ? 'สแกนโปรเจกต์ไม่สำเร็จ ถ้าเพิ่งอัปเดตแอป ให้ออกจากแอป (ตั้งค่า → เกี่ยวกับ → ออกจากแอป) แล้วเปิดใหม่' : 'กำลังสแกนโปรเจกต์…'; return; }
     const b = d.brain;
     $('#cmSub').innerHTML = `<span class="cs-proj">${esc(d.project)}</span>` + (b ? `<span><b>${b.stats.files.toLocaleString()}</b> ไฟล์</span><span><b>${b.stats.imports.toLocaleString()}</b> เส้นเชื่อม</span>${b.stats.api ? `<span class="api"><b>${b.stats.api}</b> API</span>` : ''}` : `<span><b>${d.total.files.toLocaleString()}</b> ไฟล์</span>`) + `<span class="cs-at">สแกน ${esc(ago(d.at))}</span>`;
     msg.hidden = !!(b && b.nodes.length && b.linked);
@@ -12584,6 +12703,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     add('คำสั่ง', ic('news'), 'ข่าวเช้า', 'ข่าวเทคที่น่าสนใจ 3 เรื่องที่ AI หามาให้ทุกเช้า (บอร์ดในห้องข่าว)', () => openNews(), 'news ข่าว ข่าวเช้า tech เทค');
     add('คำสั่ง', ic('plug'), 'ร้าน plugin', 'ติดตั้ง ถอน เปิด/ปิด plugin และ skill ของ Claude Code', () => openShop(), 'shop store plugin skill marketplace ร้าน ติดตั้ง');
     add('คำสั่ง', ic('globe'), 'ศูนย์กลางระบบ', 'ส่วนต่างๆ ของโค้ดเชื่อมกันยังไง ค้นและถาม AI', () => openCodemap(), 'code map hub แผนที่โค้ด สมอง brain ai ค้นโค้ด');
+    add('คำสั่ง', ic('star'), 'มีอะไรใหม่', 'Release note ของแต่ละเวอร์ชัน', () => openWhatsNew(), 'whats new release notes changelog version update อัปเดต เวอร์ชัน ใหม่');
     add('คำสั่ง', ic('clipboard'), 'กฎ AI และค่าใช้จ่าย', 'ส่วนไหนใช้ AI โมเดลอะไร แคชทำงานยังไง (บอร์ดในห้องหัวหน้า)', () => openAiRules(), 'ai rules cost cache model token โควตา ค่าใช้จ่าย กฎ แคช');
     add('คำสั่ง', ic('flask'), 'ผลเทสต์', 'ดูผลล่าสุดหรือรันใหม่', () => openCI(), 'ci test');
     add('คำสั่ง', ic('calendar'), 'ปฏิทินเต็ม', 'Outlook วัน/สัปดาห์/เดือน', () => openCalendarView(), 'calendar');
@@ -12694,7 +12814,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
           row('cache', 'คุยต่อภายใน ~1 ชม. บทสนทนาเดิมเป็นอ่านแคช', 'ถูกกว่าเขียนแคช 40 เท่า'),
           row('cache', 'เริ่มบทสนทนาใหม่: ต่อจาก "บทสนทนาตั้งต้น" ที่แคชไว้ร่วมกัน ไม่ต้องอ่านคู่มือโปรเจกต์ใหม่', 'ถูกลง ~4 เท่า'),
           row('auto', `เว้นเกิน 1 ชม. และยาว ≥ 40k token: เริ่มใหม่พร้อมสรุปสั้น แทนการเขียนแคชเก่าทั้งก้อน ${sw(st.coldReset, 'สวิตช์')}`),
-          row('auto', st.nightReset && st.nightReset.on === false ? 'ล้างบทสนทนาตามเวลา: ปิดอยู่ (ตั้งค่า → ทั่วไป)' : `ช่วง ${(st.nightReset || {}).from || '18:00'}–${(st.nightReset || {}).until || '06:00'} ล้างบทสนทนาที่ไม่ได้ใช้ ≥ 1 ชม. (ตั้งค่า → ทั่วไป)`),
+          row('auto', st.nightReset && st.nightReset.on === false ? 'ล้างบทสนทนาตามเวลา: ปิดอยู่ (ตั้งค่า → งานอัตโนมัติ)' : `ช่วง ${(st.nightReset || {}).from || '18:00'}–${(st.nightReset || {}).until || '06:00'} ล้างบทสนทนาที่ไม่ได้ใช้ ≥ 1 ชม. (ตั้งค่า → ทั่วไป)`),
           row('auto', `ยาวเกิน 160k token: สรุปให้เองหลังตอบ (ค่าเริ่มต้นปิด เพราะงานต่อเนื่องมักต้องอ่านไฟล์เดิมซ้ำ) ${sw(st.autoCompact === true, 'สวิตช์')}`, 'อ่านแคช 1 รอบ'),
           row('auto', `โหมด Caveman: ตอบเฉพาะสาระ ไม่เกิน 5 บรรทัด รายละเอียดถามต่อได้ (ยกเว้นโทร คุยด้วยเสียง และแผน) ${sw(st.caveman, 'สวิตช์')}`),
           row('auto', (st.rulesEvery || 10) > 1 ? `กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) ส่งเต็มทุก ${st.rulesEvery || 10} ข้อความ ระหว่างนั้นส่งบรรทัดสั้น (ตั้งค่า → สิ่งที่ส่งให้ AI ทุกรอบ)` : 'กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) แนบเต็มทุกข้อความ (ตั้งค่า → สิ่งที่ส่งให้ AI ทุกรอบ)'),

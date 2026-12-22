@@ -28,6 +28,7 @@ const { createServers, suggestAll: suggestRun } = require('./lib/servers');
 const { createShots } = require('./lib/shots');
 const { createMedia } = require('./lib/media');
 const { createUpdater } = require('./lib/update');
+const { createWhatsNew } = require('./lib/whatsnew');
 const { createMail } = require('./lib/mail');
 const I18N = require('./public/i18n.js');
 const { splitTests } = require('./lib/testsplit');
@@ -68,6 +69,8 @@ const media = createMedia({ root: __dirname, dataDir: DATA_DIR, onChange: (m) =>
 // new versions from GitHub Releases (lib/update.js): the installed app updates itself once no one is working
 const updater = createUpdater({ version: require('./package.json').version, appDir: __dirname, dataDir: DATA_DIR,
   isBusy: () => busyState().busy, onChange: (u) => broadcast({ t: 'update', u }), log: (s) => console.log(`      ${s}`) });
+// release notes in the app (lib/whatsnew.js): a popup once after an update, and "มีอะไรใหม่" in settings
+const whatsNew = createWhatsNew({ root: ROOT, dataDir: DATA_DIR, version: require('./package.json').version });
 // email when a permission waits too long (settings and the Gmail App Password in data/mail.json, never in a snapshot)
 const mail = createMail(DATA_DIR);
 /* the interface language (settings → ออฟฟิศ → ภาษา). The page translates itself (public/i18n.js); here: what leaves by other
@@ -142,7 +145,7 @@ const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'bypassPermissions']
 const EFFORTS = ['', ...ai.catalog.claude.efforts];
 const CLI_BIN = { claude: CLAUDE_BIN, codex: process.env.CODEX_BIN || 'codex', gemini: process.env.GEMINI_BIN || 'gemini' };
 const modelList = require('./lib/model-list').createModelList((provider, args, cwd) => ai.launchCli(CLI_BIN[provider], args, cwd, childEnv()), killTree);
-// sign in, sign out and switch between accounts of each AI (settings → โมเดลและค่าใช้จ่าย → บัญชี AI); local page only
+// sign in, sign out and switch between accounts of each AI (settings → AI และบัญชี); local page only
 const accounts = require('./lib/ai-accounts').createAccounts({
   dataDir: DATA_DIR,
   launch: (provider, args, env) => ai.launchCli(CLI_BIN[provider], args, os.tmpdir(), childEnv(env)),
@@ -371,9 +374,9 @@ function normalizeConfig(c) {
   // folders outside the project a teammate can be sent to (the workspace rail)
   c.workspaces = (Array.isArray(c.workspaces) ? c.workspaces : []).map((w) => ({ path: String((w && w.path) || '').trim(), name: clip(String((w && w.name) || '').trim(), 40) }))
     .filter((w) => w.path && path.isAbsolute(w.path)).slice(0, 12);
-  c.claude = Object.assign({ permissionMode: 'acceptEdits', model: '', effort: '', cheapMeetings: true, allowedTools: [], askPermission: true, chrome: false, planFirst: false, ctxWarn: 150000, askFirst: true, peerReview: true, approveSplit: true }, c.claude || {});
+  c.claude = Object.assign({ permissionMode: 'acceptEdits', model: '', effort: '', cheapMeetings: true, newsAuto: true, allowedTools: [], askPermission: true, chrome: false, planFirst: false, ctxWarn: 150000, askFirst: true, peerReview: true, approveSplit: true }, c.claude || {});
   if (!c.claude.model) c.claude.model = '';
-  // what each run loads besides the office's own tools (settings → สิ่งที่ส่งให้ AI ทุกรอบ, 13 Dec 2026)
+  // what each run loads besides the office's own tools (settings → ความจำและค่าใช้จ่าย, 13 Dec 2026)
   if (!REACH_MODES.includes(c.claude.skills)) c.claude.skills = 'auto';
   if (!REACH_MODES.includes(c.claude.connectors)) c.claude.connectors = 'auto';
   c.claude.connectorWords = cleanWords(c.claude.connectorWords, CONNECTOR_WORDS);
@@ -599,6 +602,8 @@ function loadProjectState() {
   for (const m of meetings) if (m.status === 'gathering' || m.status === 'live') { m.status = 'cancelled'; m.speaker = null; }
   config.agents.forEach((a) => ensureRt(a.id));
   for (const cs of changesets) if (cs.items.length && rt[cs.agentId]) rt[cs.agentId].lastChange = changeSummary(cs, cs.items[cs.items.length - 1]);
+  // sets from before 22 Dec 2026 have no brief of their task: take it now, while the task is still kept
+  for (const cs of changesets) if (!cs.task) { const t = tasks.find((x) => x.id === cs.taskId); if (t) cs.task = taskBrief(t); }
   // chains left waiting from before (the one before finished, nobody asked): ask once now
   setImmediate(wsAdoptProject);
   setImmediate(() => tickets.filter((t) => (t.status === 'review' || t.status === 'done') && tickets.some((n) => n.after === t.id && n.status === 'todo' && !n.handoff)).forEach(releaseChain));
@@ -783,13 +788,18 @@ function learnQuota() {
 // (cost still counts it: it is real spend)
 // the real 5-hour quota, as Claude Desktop shows it (the same usage endpoint): read when a run starts and again ~20 s after
 // it ends; the line under the reply shows where it stands and how much it moved (other runs and Claude elsewhere count too)
-const sessionPct = () => { const s = limits.ok && limits.items && (limits.items.find((i) => i.kind === 'session') || limits.items[0]); return s ? Math.round(s.pct) : null; };
-function quotaFill() {
-  const q = sessionPct();
+const sessionPct = (p = 'claude') => {
+  const l = p === 'claude' ? limits : quotas[p];
+  const s = l && l.ok && l.items && (l.items.find((i) => i.kind === 'session') || l.items[0]);
+  return s ? Math.round(s.pct) : null;
+};
+// the reading after a reply, for the AI it ran on (Claude, or Codex through quotas.codex)
+function quotaFill(p = 'claude') {
+  const q = sessionPct(p);
   if (q == null) return;
   let changed = false;
   for (const [agentId, r] of Object.entries(rt)) for (const e of r.log.slice(-60)) {
-    if (!e.qWait || now() - e.ts < 15000) continue;   // logged just now: the usage behind it may not be counted yet
+    if (!e.qWait || (e.provider || 'claude') !== p || now() - e.ts < 15000) continue;   // logged just now: the usage behind it may not be counted yet
     delete e.qWait;
     e.q1 = q;
     if (e.q0 != null && e.q0 > q) delete e.q0;   // the 5-hour window started over in between: only where it stands now
@@ -806,7 +816,9 @@ function runMeta(res, task) {
   const toPct = (usd) => (quota.perUsd && usd ? Math.round(usd * quota.perUsd * 100) / 100 : undefined);
   const pct = res && res.cost ? toPct(Math.max(0, res.cost - (b ? b.cost : 0))) : undefined;
   return { tok: tok || undefined, tokd: tok ? tk : undefined, pct, base: b ? { cost: b.cost, tok: b.tok, pct: toPct(b.cost) } : undefined,
-    ...(res?.provider ? { provider: res.provider } : task ? { qWait: true, q0: task.q0 ?? undefined } : {}) };
+    ...(res?.provider ? { provider: res.provider } : {}),
+    // Codex only when its quota can be read (an API-key login has none), else the reply would wait for a number forever
+    ...(task && (!res?.provider || (res.provider === 'codex' && quotas.codex.ok)) ? { qWait: true, q0: task.q0 ?? undefined } : {}) };
 }
 let limitsBusy = false, limitsTimer = null;
 // after a failed read nobody asks again until limitsRetryAt (every run start, run end and the refresh button used to
@@ -917,7 +929,9 @@ async function refreshCodexQuota() {
   if (next) quotas.codex = { ok: true, plan: next.plan || (accounts.pub().codex?.accounts.find((a) => a.id === accounts.active('codex'))?.plan) || '', items: next.items, updatedAt: next.at, error: next.fromLog ? err : null, fromLog: !!next.fromLog };
   else quotas.codex = { ...q, ok: false, error: err || 'ยังไม่มีข้อมูลโควตา Codex ใช้งาน Codex สักครั้งแล้วจะขึ้นเอง', errorAt: now() };
   codexQBusy = false;
+  quotas.codex.checkedAt = now();
   broadcast({ t: 'quotas', quotas });
+  quotaFill('codex');
 }
 // why an AI cannot run now (its CLI not installed or its active account signed out), or '' when it can.
 // Only what was checked counts: an account not checked yet runs as before. Mock runs of Claude need no sign-in.
@@ -929,7 +943,7 @@ function signinLock(p) {
   const name = { claude: 'Claude Code', codex: 'Codex (ChatGPT)', gemini: 'Gemini CLI' }[p] || p;
   if (a.missing) return `ยังไม่ได้ติดตั้ง ${name} ติดตั้งแล้วเลือก AI ใหม่ในตั้งค่า`;
   // Gemini CLI also signs in through env and settings the office cannot see (Vertex, Cloud Shell): only "not installed" stops it
-  if (!a.loggedIn && !a.error && p !== 'gemini') return `ยังไม่ได้ Sign in ${name} ไปที่ ตั้งค่า → โมเดลและค่าใช้จ่าย → บัญชี AI แล้ว Sign in ก่อน`;
+  if (!a.loggedIn && !a.error && p !== 'gemini') return `ยังไม่ได้ Sign in ${name} ไปที่ ตั้งค่า → AI และบัญชี แล้ว Sign in ก่อน`;
   return '';
 }
 function refreshCodexQuotaSoon() { if (!codexQTimer) codexQTimer = setTimeout(() => { codexQTimer = null; refreshCodexQuota(); }, 20000); }
@@ -1069,7 +1083,7 @@ function coldStart(agent, r, task) {
   // the recap goes with this message, not into the intro: the intro is the shared base conversation's (prompt cache)
   task.recap = recapOf(own);
   Object.assign(r, { sessionId: null, ctx: 0, sessionCost: 0 });
-  addLog(agent.id, { kind: 'system', text: `เริ่มบทสนทนาใหม่ให้ประหยัด: ไม่ได้คุย ${Math.round((now() - seen) / 60000)} นาที แคชหมดแล้ว ถ้าคุยต่อต้องเขียนบทสนทนาเดิม ${Math.round(ctx / 1000)}k tokens ลงแคชใหม่ (≈$${usd.toFixed(2)}) ${agent.name}จะจำเรื่องจากข้อความล่าสุดแทน ปิดได้ที่ ตั้งค่า → โมเดลและค่าใช้จ่าย → "เริ่มบทสนทนาใหม่เมื่อแคชหมด"` });
+  addLog(agent.id, { kind: 'system', text: `เริ่มบทสนทนาใหม่ให้ประหยัด: ไม่ได้คุย ${Math.round((now() - seen) / 60000)} นาที แคชหมดแล้ว ถ้าคุยต่อต้องเขียนบทสนทนาเดิม ${Math.round(ctx / 1000)}k tokens ลงแคชใหม่ (≈$${usd.toFixed(2)}) ${agent.name}จะจำเรื่องจากข้อความล่าสุดแทน ปิดได้ที่ ตั้งค่า → ความจำและค่าใช้จ่าย → "เริ่มบทสนทนาใหม่เมื่อแคชหมด"` });
 }
 
 function snapshot(ws) {
@@ -1081,6 +1095,7 @@ function snapshot(ws) {
     client: { local: !ws || !!ws.isLocal, remote: { enabled: remote.enabled, keepAwake: remote.keepAwake, port: REMOTE_PORT } },
     mail: !ws || ws.isLocal ? mail.pub() : null,
     update: updater.pub(),
+    whatsNew: whatsNew.pub(),
     config: {
       office: config.office,
       providers: ai.catalog,
@@ -1314,7 +1329,10 @@ function recordChange(agent, task, ch) {
   let cs = (store ? store.sets : changesets).find((x) => x.taskId === task.id);
   if (!cs) {
     cs = { taskId: task.id, agentId: agent.id, ticketId: task.ticketId, ts: now(), mock: !!ENV.mock, reverted: false, items: [], ws: task.ws || undefined };
-    if (store) { cs.task = taskBrief(task); store.sets.push(cs); }
+    // what was asked and answered goes with the edits: tasks keep only the last MAX_TASKS, changesets live longer, and a
+    // set whose task was gone showed "ไม่มีชื่อเรื่อง · ไม่มีคำอธิบาย" in the editor's "ที่มาของการแก้" (user 22 Dec 2026)
+    cs.task = taskBrief(task);
+    if (store) store.sets.push(cs);
     else {
       changesets.push(cs);
       if (changesets.length > MAX_CHANGESETS) changesets.splice(0, changesets.length - MAX_CHANGESETS);
@@ -1333,7 +1351,7 @@ function recordChange(agent, task, ch) {
   pushTask(task);
 }
 function publicChangeset(cs) {
-  const task = tasks.find((t) => t.id === cs.taskId) || cs.task;
+  const task = csTask(cs);
   return {
     taskId: cs.taskId, agentId: cs.agentId, ticketId: cs.ticketId, ts: cs.ts, mock: cs.mock, reverted: cs.reverted, revertedAt: cs.revertedAt || null,
     running: ensureRt(cs.agentId).current === cs.taskId, stats: changeStats(cs), title: task ? clip(task.text, 120) : '',
@@ -1365,7 +1383,26 @@ function revertChangeset(cs) {
 // not in whichever project was open; a .gitignore of "*" beside it keeps it out of git
 const WS_STORE_MAX = 150;
 const wsStores = new Map();   // folder (lower case) → { dir, file, sets, saveT }
-const taskBrief = (t) => (t ? { id: t.id, agentId: t.agentId, from: t.from, mode: t.mode, status: t.status, topic: t.topic || '', text: clip(String(t.text || ''), 3000), result: clip(String(t.result || ''), 8000), startedAt: t.startedAt || 0, endedAt: t.endedAt || 0 } : null);
+/* the task behind a set of edits: the task itself while it is kept, else the brief kept with the set, else (sets from before
+   the brief, 22 Dec 2026) the Log work entry of the same run: its taskIds, or the same project, a file in common and the
+   edit's time inside the entry's time. Found once, kept with the set */
+const wlogEntries = () => { try { return wlog && Array.isArray(wlog.entries) ? wlog.entries : []; } catch { return []; } };   // (wlog is set further down)
+function csTask(cs) {
+  const t = tasks.find((x) => x.id === cs.taskId) || cs.task;
+  if (t || cs.noBrief) return t || null;
+  const files = new Set(cs.items.map((it) => it.rel || relFile(it.file))), at = cs.ts || 0, pad = 10 * 60000;
+  const cand = wlogEntries().filter((e) => !e.hidden && (
+    (e.taskIds || []).includes(cs.taskId)
+    || (e.projectId === config.activeProject && (e.files || []).some((p) => files.has(p)) && at >= (e.ts || 0) - pad && at <= (e.end || e.ts || 0) + pad)));
+  // the closest in time (a long entry can hold several runs)
+  const e = cand.sort((a, b) => ((a.end || a.ts) - (a.ts || 0)) - ((b.end || b.ts) - (b.ts || 0)))[0];
+  if (!e) { cs.noBrief = true; return null; }
+  cs.task = { id: cs.taskId, agentId: cs.agentId, mode: 'chat', status: 'done', topic: e.title || '', text: clip(String(e.ask || ''), 3000),
+    result: clip((Array.isArray(e.notes) ? e.notes : [e.notes]).filter(Boolean).map((n) => '- ' + n).join('\n'), 8000), startedAt: e.ts || 0, endedAt: e.end || 0, fromLog: true };
+  return cs.task;
+}
+// (a function, not a const: loadProjectState uses it before this line runs)
+function taskBrief(t) { return t ? { id: t.id, agentId: t.agentId, from: t.from, mode: t.mode, status: t.status, topic: t.topic || '', text: clip(String(t.text || ''), 3000), result: clip(String(t.result || ''), 8000), startedAt: t.startedAt || 0, endedAt: t.endedAt || 0 } : null; }
 function wsStore(wsPath) {
   if (!wsPath) return null;
   const w = wsByPath(wsPath), dir = path.resolve(w ? w.path : String(wsPath));
@@ -1905,7 +1942,7 @@ function rulesSent(sid, plan) {
   ruleState.set(sid, { sig: plan.sig, n: plan.n });
   if (ruleState.size > 400) ruleState.delete(ruleState.keys().next().value);
 }
-// settings → สิ่งที่ส่งให้ AI ทุกรอบ
+// settings → ความจำและค่าใช้จ่าย
 function reachInfo() {
   const list = skillCatalog(projectDir());
   const a = config.agents[0];
@@ -2286,6 +2323,9 @@ function startTask(agent, task) {
   if (!ai.external(agent)) {
     task.q0 = sessionPct() ?? undefined;
     if (now() - (limits.updatedAt || 0) > 60000) refreshLimits().then(() => { if (task.status === 'running' && now() - task.startedAt < 10000) task.q0 = sessionPct() ?? task.q0; });
+  } else if (agent.provider === 'codex') {
+    task.q0 = sessionPct('codex') ?? undefined;
+    if (now() - (quotas.codex.checkedAt || 0) > 60000) { quotas.codex.checkedAt = now(); refreshCodexQuota().then(() => { if (task.status === 'running' && now() - task.startedAt < 15000) task.q0 = sessionPct('codex') ?? task.q0; }); }
   }
   r.current = task.id;
   r.status = 'working';
@@ -2646,7 +2686,7 @@ function finishTask(agent, task, res) {
 
   const cs = findSet(task.id);
   if (cs && cs.items.length && !stopped && !task.ws) autoTest(agent.id);
-  if (cs && cs.task) { cs.task = taskBrief(task); wsSave(storeOf(cs)); }   // the reply, for the editor's "where it came from"
+  if (cs) { cs.task = taskBrief(task); if (cs.ws) wsSave(storeOf(cs)); }   // the reply, for the editor's "where it came from"
   if (task.guestOf && !stopped) addLog(task.guestOf, { kind: 'guest', from: agent.id, fromName: agent.name, text: clean || task.result || 'เสร็จแล้ว', ok, taskId: task.id, cost: task.costUsd, model: res.model, ...runMeta(res, task) });
   else if (!tk && ok && task.mode === 'chat' && task.from === 'user' && !task.solo && !task.call) inviteGuests(agent, task, clean);
   if (ok && !stopped && task.mode === 'chat' && !task.call) sendOn(agent, task, raw, clean);
@@ -4624,7 +4664,7 @@ function handleMessage(ws, msg) {
       break;
     }
     // the work log of one task (every tool call: input, output, outcome), for the terminal view and the chat
-    case 'reach-info': {   // settings → สิ่งที่ส่งให้ AI ทุกรอบ: the skills an agent can open, the connectors, the rules' size
+    case 'reach-info': {   // settings → ความจำและค่าใช้จ่าย: the skills an agent can open, the connectors, the rules' size
       send(ws, { t: 'reach-info', reqId: msg.reqId, ...reachInfo() });
       break;
     }
@@ -5099,6 +5139,12 @@ function handleMessage(ws, msg) {
       updater.check(true).then((u) => send(ws, { t: 'toast', text: u.latest ? `มีเวอร์ชันใหม่ ${u.latest.version}` : `ใช้เวอร์ชันล่าสุดอยู่แล้ว (${u.current})` }));
       break;
     }
+    case 'whatsnew-get':   // "มีอะไรใหม่": the notes of every version up to this one
+      send(ws, { t: 'whatsnew', notes: whatsNew.list(), ...whatsNew.pub() });
+      break;
+    case 'whatsnew-seen':   // the popup was closed: not again until the next version (on every screen)
+      whatsNew.markSeen();
+      break;
     case 'update-apply': {   // download and install the new version (the installed Windows app, from this computer only)
       if (!ws.isLocal) throw new Error('อัปเดตได้จากคอมเท่านั้น');
       updater.apply().catch((e) => send(ws, { t: 'toast', kind: 'error', text: e.message }));
@@ -5180,7 +5226,7 @@ function handleMessage(ws, msg) {
 
     /* calendar */
     case 'calendar-refresh': {
-      if (!config.calendar.icsUrl) throw new Error('ยังไม่ได้ใส่ลิงก์ปฏิทิน ไปที่ตั้งค่า → ปฏิทิน Outlook');
+      if (!config.calendar.icsUrl) throw new Error('ยังไม่ได้ใส่ลิงก์ปฏิทิน ไปที่ตั้งค่า → ปฏิทิน');
       refreshCalendar();
       break;
     }
@@ -5229,6 +5275,7 @@ function handleMessage(ws, msg) {
       }
       config.claude.effort = EFFORTS.includes(st.effort || '') ? st.effort || '' : '';
       config.claude.cheapMeetings = st.cheapMeetings !== false;
+      if (st.newsAuto !== undefined) config.claude.newsAuto = !!st.newsAuto;
       config.claude.askPermission = st.askPermission !== false;
       if (st.chrome !== undefined) config.claude.chrome = !!st.chrome;
       config.claude.planFirst = !!st.planFirst;
@@ -5499,6 +5546,7 @@ function fetchNews() {
 }
 // every few minutes: today's news once it is past 08:30 (a failed try waits for the next day or the refresh button)
 function newsTick() {
+  if (config.claude.newsAuto === false) return;   // off in Settings → automatic: only the board's "หาข่าวใหม่" fetches
   const t = bkk();
   if (t.hour >= NEWS_AT && news.day !== t.day && news.tried !== t.day) fetchNews();
 }
@@ -5767,7 +5815,7 @@ const topicRule = (agentId) => {
 // runs = [{cs, task}] of one place (the editor's changes for a folder without git); none = this project's own, for the hub
 function recentChanges(since, runs = null, max = 30) {
   const groups = new Map();
-  const sets = (runs || changesets.filter((cs) => !cs.ws).map((cs) => ({ cs, task: tasks.find((t) => t.id === cs.taskId) || null })))
+  const sets = (runs || changesets.filter((cs) => !cs.ws).map((cs) => ({ cs, task: csTask(cs) })))
     .filter(({ cs }) => !cs.reverted && (cs.ts || 0) >= since && cs.items.length).sort((a, b) => (a.cs.ts || 0) - (b.cs.ts || 0));
   for (const { cs, task } of sets) {
     const tk = cs.ticketId ? ticketById(cs.ticketId) : null, root = rootOf(tk, ticketById);
@@ -5856,9 +5904,9 @@ function otherWsRuns() {
 }
 // the runs that changed files in one place, oldest first: the project ('' = this project's own), or a workspace (from every project)
 function runsIn(wsPath) {
-  if (!wsPath) return changesets.filter((cs) => !cs.ws).map((cs) => ({ cs, task: tasks.find((t) => t.id === cs.taskId) || null }));
+  if (!wsPath) return changesets.filter((cs) => !cs.ws).map((cs) => ({ cs, task: csTask(cs) }));
   const st = wsStore(wsPath);
-  return st ? st.sets.map((cs) => ({ cs, task: tasks.find((t) => t.id === cs.taskId) || cs.task || null })) : [];
+  return st ? st.sets.map((cs) => ({ cs, task: csTask(cs) })) : [];
 }
 // every file the team changed in a place (newest first), for the editor's changes list when the folder has no git
 function aiFiles(wsPath) {
@@ -6796,7 +6844,7 @@ function lockApi(req, res, url) {
       return open('passkey');
     }
     if (p === '/api/lock/ask') {   // unlock from your phone: a notification there with approve / deny
-      if (!push.subs.length) return reply(409, { error: 'ยังไม่ได้เปิดแจ้งเตือนบนมือถือ (ตั้งค่า → การแสดงผลและเสียง บนมือถือ)' });
+      if (!push.subs.length) return reply(409, { error: 'ยังไม่ได้เปิดแจ้งเตือนบนมือถือ (ตั้งค่า → การแจ้งเตือน บนมือถือ)' });
       const a = lock.ask(devOf(req));
       notifyPhone({ kind: 'unlock', title: '🔓 ขอปลดล็อก Deskside Office', body: `${a.dev} ขอเข้าใช้ ถ้าไม่ใช่คุณ กดไม่อนุญาต`, tag: 'unlock' + a.id, unlockId: a.id, token: a.token }, { force: true });
       return reply(200, { id: a.id, key: a.key });
@@ -8422,7 +8470,7 @@ const PUBLIC_ASSETS = new Set(['/icon.png', '/icon-512.png', '/icon-maskable.png
 function handleHttp(req, res) {
   const url = new URL(req.url, 'http://x');
   if (!isLoopback(req) && !tailnetOwner(req) && url.pathname !== '/api/ping' && !PUBLIC_ASSETS.has(url.pathname)) {
-    if (!remote.enabled) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' }); return res.end(LOGIN_HTML('ยังไม่ได้เปิดให้ใช้จากอุปกรณ์อื่น เปิดได้ที่ ตั้งค่า → ใช้บนมือถือ บนคอมของคุณ')); }
+    if (!remote.enabled) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' }); return res.end(LOGIN_HTML('ยังไม่ได้เปิดให้ใช้จากอุปกรณ์อื่น เปิดได้ที่ ตั้งค่า → มือถือ บนคอมของคุณ')); }
     const key = url.searchParams.get('key');
     if (key) {
       if (safeEq(key, remote.token)) {
@@ -8430,9 +8478,9 @@ function handleHttp(req, res) {
         return res.end();
       }
       res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(LOGIN_HTML('รหัสไม่ถูกต้องหรือถูกเปลี่ยนแล้ว สแกน QR ใหม่จาก ตั้งค่า → ใช้บนมือถือ'));
+      return res.end(LOGIN_HTML('รหัสไม่ถูกต้องหรือถูกเปลี่ยนแล้ว สแกน QR ใหม่จาก ตั้งค่า → มือถือ'));
     }
-    if (!allowed(req)) { res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' }); return res.end(LOGIN_HTML('สแกน QR code จาก ตั้งค่า → ใช้บนมือถือ บนคอมของคุณ')); }
+    if (!allowed(req)) { res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' }); return res.end(LOGIN_HTML('สแกน QR code จาก ตั้งค่า → มือถือ บนคอมของคุณ')); }
   }
   // the screen lock's own calls, then: the app's data only to an unlocked page (static code files stay open, they hold nothing)
   if (lockApi(req, res, url)) return;

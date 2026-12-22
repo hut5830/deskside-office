@@ -627,10 +627,13 @@
         </header>
         <div class="set-body" id="setBody">
 
-      <section class="set-sec" data-sec="me" data-group="ตัวคุณ" data-icon="👤" data-title="ตัวคุณ" data-desc="ชื่อและหน้าตาของคุณในออฟฟิศ">
+      <section class="set-sec" data-sec="lang" data-group="ทั่วไป" data-title="ภาษา" data-desc="ภาษาของหน้าจอและคำตอบของพนักงาน ใช้กับทุกเครื่อง">
         <div class="set-card">
           <label>ภาษา (Language)<select name="lang" data-notr></select></label>
         </div>
+      </section>
+
+      <section class="set-sec" data-sec="me" data-title="ตัวคุณ" data-desc="ชื่อและหน้าตาของคุณในออฟฟิศ">
         <div class="set-card me-card">
           <img class="dlg-av big" id="meAvatar" alt="">
           <div class="me-fields">
@@ -654,14 +657,11 @@
               <label>ที่คอ<select name="pNeck"></select></label>
               <label>อื่นๆ<select name="pExtra"></select></label>
             </fieldset>
-            <label>รูปแบบตัวละครทั้งออฟฟิศ<select name="charStyle"><option value="film">หนังแอนิเมชัน ตากลม แสงนุ่ม</option><option value="normal">ปกติ (สัดส่วนคน)</option><option value="chibi">Chibi หัวโต ตาโต</option><option value="formal">ทางการ ชุดสูท</option><option value="anime">อนิเมะ ตาโต ลงเงาแบบการ์ตูน</option></select></label>
-            <label>แบบออฟฟิศ<select name="officeLook"><option value="canopy">The Canopy · ไม้ซีดาร์ วิวป่า</option><option value="waterline">Waterline · ไม้ซีด ทะเลสาบ</option><option value="foundry">The Foundry · อิฐ เหล็กแดง</option><option value="lantern">The Lantern · หลากสี ยามค่ำ</option><option value="classic">แบบเดิม · หินอ่อน ทะเลเมฆ</option></select></label>
-            <label>รอบตึก<select name="officeSurround"><option value="">ตึกสูงกลางเมือง (แบบเดิม)</option><option value="zen">สวนญี่ปุ่น · กรวด บ่อปลา ซากุระ</option></select></label>
           </div>
         </div>
       </section>
 
-      <section class="set-sec" data-sec="office" data-icon="🏢" data-title="ออฟฟิศ" data-desc="ชื่อออฟฟิศและห้องของแต่ละแผนก">
+      <section class="set-sec" data-sec="office" data-title="หน้าตาออฟฟิศ" data-desc="ชื่อออฟฟิศ ห้องของแต่ละแผนก แบบตึก และสไตล์ตัวละครทั้งออฟฟิศ">
         <div class="set-card">
           <label>ชื่อออฟฟิศ<input name="officeName" maxlength="60"></label>
         </div>
@@ -671,9 +671,14 @@
           <ul class="room-list" id="roomList"></ul>
           <button type="button" class="btn small ghost" id="addRoomBtn">เพิ่มห้อง</button>
         </div>
+        <div class="set-card">
+          <label>รูปแบบตัวละครทั้งออฟฟิศ<select name="charStyle"><option value="film">หนังแอนิเมชัน ตากลม แสงนุ่ม</option><option value="normal">ปกติ (สัดส่วนคน)</option><option value="chibi">Chibi หัวโต ตาโต</option><option value="formal">ทางการ ชุดสูท</option><option value="anime">อนิเมะ ตาโต ลงเงาแบบการ์ตูน</option></select></label>
+          <label>แบบออฟฟิศ<select name="officeLook"><option value="canopy">The Canopy · ไม้ซีดาร์ วิวป่า</option><option value="waterline">Waterline · ไม้ซีด ทะเลสาบ</option><option value="foundry">The Foundry · อิฐ เหล็กแดง</option><option value="lantern">The Lantern · หลากสี ยามค่ำ</option><option value="classic">แบบเดิม · หินอ่อน ทะเลเมฆ</option></select></label>
+          <label>รอบตึก<select name="officeSurround"><option value="">ตึกสูงกลางเมือง (แบบเดิม)</option><option value="zen">สวนญี่ปุ่น · กรวด บ่อปลา ซากุระ</option></select></label>
+        </div>
       </section>
 
-      <section class="set-sec" data-sec="model" data-group="พนักงาน AI" data-icon="🧠" data-title="โมเดลและค่าใช้จ่าย" data-desc="ค่าเริ่มต้นที่ทุกคนใช้ ตั้งแยกรายคนได้ในแชท (ปุ่ม ⋯)">
+      <section class="set-sec" data-sec="ai" data-group="พนักงาน AI" data-title="AI และบัญชี" data-desc="AI ที่ทีมใช้ และบัญชีที่ Sign in ไว้">
         <div class="set-card" id="aiAccCard">
           <div class="set-card-h">บัญชี AI</div>
           <p class="set-hint">Sign in เปิดหน้าต่างของ CLI ตัวนั้นแล้วต่อในเบราว์เซอร์ ออฟฟิศไม่เห็นรหัสผ่าน เพิ่มได้หลายบัญชี แต่ละตัวใช้ทีละบัญชี สลับได้ตลอด</p>
@@ -696,6 +701,9 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <section class="set-sec" data-sec="model" data-title="โมเดล" data-desc="โมเดลเริ่มต้นและโมเดลตามประเภทงาน ตั้งแยกรายคนได้ในแชท (ปุ่ม ⋯)">
         <div class="set-card">
           <div class="grid2">
             <label>โมเดลเริ่มต้นของ Claude<select name="model"></select></label>
@@ -724,13 +732,15 @@
         </div>
         <div class="set-card rows">
           <label class="set-row"><span class="sr-text"><b>ประชุมและขออัปเดตใช้ effort ต่ำ</b><small>ประหยัด usage งานจริงยังใช้ effort ตามที่ตั้ง</small></span><input type="checkbox" class="switch" name="cheapMeetings"></label>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="reach" data-title="ความจำและค่าใช้จ่าย" data-desc="บทสนทนายาวแค่ไหน และอะไรถูกส่งให้ AI ทุกรอบ ยิ่งน้อยยิ่งประหยัด">
+        <div class="set-card rows">
           <label class="set-row"><span class="sr-text"><b>เริ่มบทสนทนาใหม่เมื่อแคชหมด</b><small>คุยต่อหลังเว้นเกิน 1 ชม. กับบทสนทนายาว (40k tokens ขึ้นไป) จะเริ่มใหม่พร้อมข้อความล่าสุดแทน ไม่ต้องเขียนบทสนทนาเดิมลงแคชใหม่ทั้งหมด ประหยัดได้รอบละราว $0.3–1.2 บน Opus ปิด = คุยต่อเหมือนใน terminal</small></span><input type="checkbox" class="switch" name="coldReset"></label>
           <label class="set-row"><span class="sr-text"><b>สรุปบทสนทนาให้เองเมื่อยาว</b><small>ค่าเริ่มต้นปิด เปิดแล้วบทสนทนาเกิน 160k tokens จะสรุปหลังตอบ แต่ละครั้งอ่านน้อยลง แลกกับรายละเอียดหาย งานต่อเนื่องอาจต้องอ่านไฟล์เดิมซ้ำและแพงกว่า</small></span><input type="checkbox" class="switch" name="autoCompact"></label>
           <label class="set-row"><span class="sr-text"><b>โหมด Caveman (ตอบสั้นมาก)</b><small>พนักงานเลือกตอบเฉพาะสาระสำคัญ ไม่เกิน 5 บรรทัด ข้อสรุปก่อน ตามด้วยเรื่องสำคัญสุดไม่เกิน 3 ข้อ รายละเอียด path และโค้ดถามต่อได้ เรื่องร้ายแรงและคำเตือนยังบอกเสมอ ไม่ใช้กับการโทร คุยด้วยเสียง และแผนรออนุมัติ</small></span><input type="checkbox" class="switch" name="caveman"></label>
         </div>
-      </section>
-
-      <section class="set-sec" data-sec="reach" data-icon="📦" data-title="สิ่งที่ส่งให้ AI ทุกรอบ" data-desc="ของที่อยู่ในบทสนทนาของพนักงานและถูกอ่านซ้ำทุกครั้งที่ AI คิด (ราว 5 ครั้งต่อคำตอบ) เปิดเฉพาะรอบที่ต้องใช้">
         <div class="set-card">
           <div class="set-card-h">Skill ในเครื่อง</div>
           <p class="set-hint reach-lead">คู่มือที่ติดตั้งให้ Claude Code (plugin จากร้าน, Figma, skill ที่ซิงก์จาก claude.ai) ถ้าโหลดมาทั้งหมด รายการคำอธิบายยาวราว 14k token อยู่ในทุกบทสนทนา</p>
@@ -767,7 +777,7 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="perm" data-icon="🛡️" data-title="สิทธิ์" data-desc="พนักงานทำอะไรได้เอง และอะไรต้องถามคุณก่อน">
+      <section class="set-sec" data-sec="perm" data-title="สิทธิ์" data-desc="พนักงานทำอะไรได้เอง และอะไรต้องถามคุณก่อน">
         <div class="set-card">
           <label>สิทธิ์ของพนักงาน
             <select name="permissionMode">
@@ -789,7 +799,7 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="flow" data-icon="🤝" data-title="ขั้นตอนทำงาน" data-desc="ขั้นที่งานต้องผ่านก่อนลงมือและก่อนถึงคุณ">
+      <section class="set-sec" data-sec="flow" data-title="ขั้นตอนทำงาน" data-desc="ขั้นที่งานต้องผ่านก่อนลงมือและก่อนถึงคุณ">
         <div class="set-card rows">
           <label class="set-row"><span class="sr-text"><b>งานใหม่ให้ส่งแผนก่อนลงมือ</b><small>ค่าเริ่มต้นของช่อง "ขอดูแผนก่อนลงมือ" ตอนสร้างงาน</small></span><input type="checkbox" class="switch" name="planFirst"></label>
           <label class="set-row"><span class="sr-text"><b>ถามก่อนทำเมื่องานไม่ชัด</b><small>พนักงานส่งคำถามมาให้ตอบก่อนลงมือ แทนการเดาแล้วทำผิดทาง</small></span><input type="checkbox" class="switch" name="askFirst"></label>
@@ -798,10 +808,11 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="auto" data-icon="⏰" data-title="อัตโนมัติตามเวลา" data-desc="สิ่งที่ออฟฟิศทำเองตามช่วงเวลาของวัน">
+      <section class="set-sec" data-sec="auto" data-title="งานอัตโนมัติ" data-desc="สิ่งที่ออฟฟิศทำเองตามช่วงเวลาของวัน">
         <div class="set-card rows">
           <label class="set-row"><span class="sr-text"><b>Standup ตอนเช้า</b><small>เปิดแอปครั้งแรกของวัน หัวหน้าทีมเดินมาสรุปงานที่เสร็จ ค้าง และรอคุณ (ไม่ใช้ token)</small></span><input type="checkbox" class="switch" name="standupOn"></label>
           <label class="set-row"><span class="sr-text"><b>สรุปเลิกงาน</b><small>ช่วง 17:40–18:00 หัวหน้าทีมเดินมาสรุปว่าวันนี้เสร็จอะไร อะไรค้าง พรุ่งนี้มีนัดอะไร แล้วทุกคนโบกมือลา (ไม่ใช้ token)</small></span><input type="checkbox" class="switch" name="wrapOn"></label>
+          <label class="set-row"><span class="sr-text"><b>ดึงข่าวเช้าอัตโนมัติ</b><small>หลัง 08:30 ให้ AI ค้นข่าว AI, Dev และ DevOps ที่เกี่ยวกับโปรเจกต์ วันละครั้ง (ใช้ Claude ราว $0.20 ต่อครั้ง) ปิดแล้วยังกด "หาข่าวใหม่" ที่บอร์ดข่าวเองได้</small></span><input type="checkbox" class="switch" name="newsAuto"></label>
         </div>
         <div class="set-card">
           <label class="set-row"><span class="sr-text"><b>ล้างบทสนทนาที่แคชหมดอัตโนมัติ</b><small>ในช่วงเวลาที่ตั้ง บทสนทนาที่ไม่ได้คุยเกิน 1 ชม. จะเริ่มใหม่ให้เอง เพราะแคชหมดแล้ว ถ้าคุยต่อต้องอ่านบทสนทนาเดิมใหม่ทั้งหมด (บทสนทนายาวเสียราว $0.3–1 ต่อครั้งบน Opus) ไม่แตะคนที่กำลังทำงานหรือมีคิว</small></span><input type="checkbox" class="switch" name="nightOn"></label>
@@ -813,37 +824,16 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="cal" data-group="การเชื่อมต่อ" data-icon="🔗" data-title="แอปที่เชื่อม" data-desc="ปฏิทิน Outlook และ editor ที่ใช้เปิดโค้ด">
+      <section class="set-sec" data-sec="notify" data-group="การแจ้งเตือนและการเชื่อมต่อ" data-title="การแจ้งเตือน" data-desc="เตือนเมื่อมีงานรอคุณ ทั้งบนจอ มือถือ และอีเมล">
         <div class="set-card">
-          <div class="set-card-h">ปฏิทิน Outlook</div>
-          <p class="set-status" id="calStatus"></p>
-          <label>ลิงก์ ICS ของปฏิทิน<input name="calUrl" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics"></label>
-          <details class="howto">
-            <summary>หาลิงก์ ICS จาก Outlook ยังไง</summary>
-            <ol>
-              <li>เปิด Outlook บนเว็บ (outlook.office.com) ด้วยบัญชีที่ทำงาน</li>
-              <li>ตั้งค่า (ไอคอนฟันเฟือง) → ปฏิทิน → ปฏิทินที่แชร์ (Shared calendars)</li>
-              <li>ในหัวข้อ เผยแพร่ปฏิทิน (Publish a calendar) เลือกปฏิทิน และสิทธิ์ "ดูชื่อเรื่องและสถานที่ได้" แล้วกด เผยแพร่</li>
-              <li>คัดลอกลิงก์ <b>ICS</b> (ไม่ใช่ HTML) มาวางในช่องด้านบน</li>
-            </ol>
-            <p>ใครมีลิงก์นี้จะเห็นนัดของคุณได้ เก็บไว้ในเครื่องนี้เท่านั้น ถ้าไม่มีหัวข้อเผยแพร่ แปลว่าบริษัทปิดไว้ ต้องให้ IT เปิดให้ หรือใช้ Microsoft Graph แทน</p>
-          </details>
+          <label class="set-row"><span class="sr-text"><b>แจ้งเตือนบนเดสก์ท็อป</b><small>เด้งที่มุมจอเมื่อสลับไปทำอย่างอื่นอยู่</small></span><input type="checkbox" class="switch" name="notify"></label>
         </div>
-        <div class="set-card">
-          <div class="grid2">
-            <label>ดึงนัดล่วงหน้า<select name="calDays"><option value="3">3 วัน</option><option value="7">7 วัน</option><option value="14">14 วัน</option></select></label>
-            <label>ซิงค์ทุก<select name="calRefresh"><option value="5">5 นาที</option><option value="10">10 นาที</option><option value="30">30 นาที</option></select></label>
-          </div>
-          <button type="button" class="btn small ghost danger" id="calDisconnect" hidden>เลิกเชื่อมปฏิทิน</button>
+        <div class="set-card" id="pushCard">
+          <label class="set-row"><span class="sr-text"><b>แจ้งเตือนบนมือถือ (push)</b><small>เด้งแม้ปิดแอปอยู่ เมื่อมีงานรอตรวจ ขออนุญาต ถามคำถาม หรือเทสต์พัง เฉพาะตอนไม่มีใครใช้ออฟฟิศอยู่ ตอบคำขออนุญาตจากแจ้งเตือนได้เลย</small></span><input type="checkbox" class="switch" id="pushOn"></label>
+          <p class="field-note" id="pushNote"></p>
+          <ul class="push-subs" id="pushSubs"></ul>
+          <button type="button" class="btn small" id="pushTest" hidden>ส่งแจ้งเตือนทดสอบ</button>
         </div>
-        <div class="set-card">
-          <div class="set-card-h">Editor</div>
-          <label>คำสั่งเปิด editor<input name="editorCommand" placeholder="code"></label>
-          <p class="set-hint">ใช้กับปุ่ม "เปิด VS Code" เช่น <code>code</code> หรือ <code>cursor</code></p>
-        </div>
-      </section>
-
-      <section class="set-sec" data-sec="mail" data-icon="✉️" data-title="อีเมลแจ้งเตือน" data-desc="ส่งอีเมลเมื่อพนักงานรอคุณอนุญาตคำสั่งนานเกินไป">
         <div class="set-card" id="mailCard">
           <label class="set-row"><span class="sr-text"><b>ส่งอีเมลเตือน</b><small>เมื่อพนักงานขออนุญาตคำสั่งแล้วคุณยังไม่ตอบ (ไม่ตอบใน 15 นาที ระบบไม่อนุญาตให้เอง), งานติดปัญหา และงานรอตรวจค้างนาน</small></span><input type="checkbox" class="switch" id="mailOn"></label>
           <div class="grid2">
@@ -872,7 +862,39 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="mobile" data-icon="📱" data-title="มือถือ" data-desc="ติดตั้งเป็นแอป และสั่งงานจากมือถือทั้งในบ้านและนอกบ้าน">
+      <section class="set-sec" data-sec="cal" data-title="ปฏิทิน" data-desc="นัดจาก Outlook ในแท็บปฏิทิน ป้ายมุมจอ และห้องประชุม">
+        <div class="set-card">
+          <div class="set-card-h">ปฏิทิน Outlook</div>
+          <p class="set-status" id="calStatus"></p>
+          <label>ลิงก์ ICS ของปฏิทิน<input name="calUrl" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics"></label>
+          <details class="howto">
+            <summary>หาลิงก์ ICS จาก Outlook ยังไง</summary>
+            <ol>
+              <li>เปิด Outlook บนเว็บ (outlook.office.com) ด้วยบัญชีที่ทำงาน</li>
+              <li>ตั้งค่า (ไอคอนฟันเฟือง) → ปฏิทิน → ปฏิทินที่แชร์ (Shared calendars)</li>
+              <li>ในหัวข้อ เผยแพร่ปฏิทิน (Publish a calendar) เลือกปฏิทิน และสิทธิ์ "ดูชื่อเรื่องและสถานที่ได้" แล้วกด เผยแพร่</li>
+              <li>คัดลอกลิงก์ <b>ICS</b> (ไม่ใช่ HTML) มาวางในช่องด้านบน</li>
+            </ol>
+            <p>ใครมีลิงก์นี้จะเห็นนัดของคุณได้ เก็บไว้ในเครื่องนี้เท่านั้น ถ้าไม่มีหัวข้อเผยแพร่ แปลว่าบริษัทปิดไว้ ต้องให้ IT เปิดให้ หรือใช้ Microsoft Graph แทน</p>
+          </details>
+        </div>
+        <div class="set-card">
+          <div class="grid2">
+            <label>ดึงนัดล่วงหน้า<select name="calDays"><option value="3">3 วัน</option><option value="7">7 วัน</option><option value="14">14 วัน</option></select></label>
+            <label>ซิงค์ทุก<select name="calRefresh"><option value="5">5 นาที</option><option value="10">10 นาที</option><option value="30">30 นาที</option></select></label>
+          </div>
+          <button type="button" class="btn small ghost danger" id="calDisconnect" hidden>เลิกเชื่อมปฏิทิน</button>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="editor" data-title="Editor" data-desc="โปรแกรมที่ใช้เปิดโค้ดจากในออฟฟิศ">
+        <div class="set-card">
+          <label>คำสั่งเปิด editor<input name="editorCommand" placeholder="code"></label>
+          <p class="set-hint">ใช้กับปุ่ม "เปิด VS Code" เช่น <code>code</code> หรือ <code>cursor</code></p>
+        </div>
+      </section>
+
+      <section class="set-sec" data-sec="mobile" data-group="ความปลอดภัย" data-title="มือถือ" data-desc="ติดตั้งเป็นแอป และสั่งงานจากมือถือทั้งในบ้านและนอกบ้าน">
         <div class="set-card" id="installSection" hidden>
           <div class="set-card-h">ติดตั้งเป็นแอปเต็มจอ</div>
           <div id="installBody"></div>
@@ -895,11 +917,11 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="lock" data-icon="🔐" data-title="ล็อกหน้าจอ" data-desc="PIN, Windows Hello / Face ID และการล็อกอัตโนมัติ งานของพนักงานทำต่อระหว่างล็อก">
+      <section class="set-sec" data-sec="lock" data-title="ล็อกหน้าจอ" data-desc="PIN, Windows Hello / Face ID และการล็อกอัตโนมัติ งานของพนักงานทำต่อระหว่างล็อก">
         <div id="lockSet"><p class="hint">กำลังโหลด…</p></div>
       </section>
 
-      <section class="set-sec" data-sec="display" data-group="เครื่องนี้" data-icon="🖥️" data-title="การแสดงผล" data-desc="ความลื่นของภาพและบรรยากาศ บันทึกแยกต่อเครื่อง">
+      <section class="set-sec" data-sec="display" data-group="เครื่องนี้" data-title="การแสดงผล" data-desc="ความลื่นของภาพและบรรยากาศ บันทึกแยกต่อเครื่อง">
         <div class="set-card">
           <b id="office25Title">ภาพออฟฟิศ 2.5D</b>
           <div id="office25" class="style-options25" role="radiogroup" aria-labelledby="office25Title" aria-describedby="office25Note">
@@ -951,7 +973,7 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="sound" data-icon="🔔" data-title="เสียงและแจ้งเตือน" data-desc="เสียงในออฟฟิศ และการเด้งเตือนเมื่อมีงานรอคุณ บันทึกแยกต่อเครื่อง">
+      <section class="set-sec" data-sec="sound" data-title="เสียง" data-desc="เสียงเตือน เพลง และเสียงบรรยากาศในออฟฟิศ บันทึกแยกต่อเครื่อง">
         <div class="set-card">
           <label class="set-row"><span class="sr-text"><b>เสียงแจ้งเตือน</b><small>ดังเบาๆ ตอนงานเสร็จ ขออนุญาต ส่งแผน และเริ่มประชุม</small></span><input type="checkbox" class="switch" name="sfx"></label>
         </div>
@@ -963,18 +985,9 @@
           <label class="set-row"><span class="sr-text"><b>เสียงบรรยากาศ</b><small>ออฟฟิศ: แอร์ ลม คีย์บอร์ดตอนพนักงานพิมพ์โค้ด · หมู่บ้าน: น้ำพุ (ดังขึ้นเมื่อเดินใกล้) นก จิ้งหรีดตอนกลางคืน ฝนตอนพายุ</small></span><input type="checkbox" class="switch" name="ambOn"></label>
           <label class="vol-row"><span>ความดัง</span><input type="range" name="ambVol" min="0" max="100" step="1"></label>
         </div>
-        <div class="set-card">
-          <label class="set-row"><span class="sr-text"><b>แจ้งเตือนบนเดสก์ท็อป</b><small>เด้งที่มุมจอเมื่อสลับไปทำอย่างอื่นอยู่</small></span><input type="checkbox" class="switch" name="notify"></label>
-        </div>
-        <div class="set-card" id="pushCard">
-          <label class="set-row"><span class="sr-text"><b>แจ้งเตือนบนมือถือ (push)</b><small>เด้งแม้ปิดแอปอยู่ เมื่อมีงานรอตรวจ ขออนุญาต ถามคำถาม หรือเทสต์พัง เฉพาะตอนไม่มีใครใช้ออฟฟิศอยู่ ตอบคำขออนุญาตจากแจ้งเตือนได้เลย</small></span><input type="checkbox" class="switch" id="pushOn"></label>
-          <p class="field-note" id="pushNote"></p>
-          <ul class="push-subs" id="pushSubs"></ul>
-          <button type="button" class="btn small" id="pushTest" hidden>ส่งแจ้งเตือนทดสอบ</button>
-        </div>
       </section>
 
-      <section class="set-sec" data-sec="voice" data-icon="🎙️" data-title="สั่งงานด้วยเสียง" data-desc="เดินไปใกล้พนักงานแล้วกด V ค้างไว้ระหว่างพูด หรือกดปุ่มไมค์ในแชท">
+      <section class="set-sec" data-sec="voice" data-title="สั่งงานด้วยเสียง" data-desc="เดินไปใกล้พนักงานแล้วกด V ค้างไว้ระหว่างพูด หรือกดปุ่มไมค์ในแชท">
         <div class="set-card">
           <label>ภาษาที่พูด
             <select name="voiceLang" data-notr><option value="th-TH">ไทย</option><option value="en-US">English</option></select>
@@ -1007,7 +1020,7 @@
         </div>
       </section>
 
-      <section class="set-sec" data-sec="help" data-icon="⌨️" data-title="ปุ่มลัด" data-desc="กด ? ที่ไหนก็ได้เพื่อเปิดหน้านี้">
+      <section class="set-sec" data-sec="help" data-group="ช่วยเหลือ" data-title="ปุ่มลัด" data-desc="กด ? ที่ไหนก็ได้เพื่อเปิดหน้านี้">
         <div class="set-card kb-only">
           <div class="set-card-h">เดินและมองรอบออฟฟิศ</div>
           <ul class="keys">
@@ -1043,11 +1056,18 @@
         </div>
       </section>
 
+      <section class="set-sec" data-sec="about" data-title="เกี่ยวกับ" data-desc="เวอร์ชัน อัปเดต และสิ่งที่เปลี่ยนในแต่ละเวอร์ชัน">
+        <div class="set-card about-card">
+          <div class="about-app"><b>Deskside Office</b><span class="set-ver" id="setVer"></span></div>
+          <div class="about-acts"><button type="button" class="btn small" id="wnOpen">มีอะไรใหม่</button><button type="button" class="btn small ghost" id="updCheck" title="ถาม GitHub ว่ามีเวอร์ชันใหม่ไหม">ตรวจหาอัปเดต</button></div>
+        </div>
+        <div class="set-card" id="quitCard">
+          <div class="set-row"><span class="sr-text"><b>ออกจากแอป</b><small>ปิดเซิร์ฟเวอร์และหน้าต่างของออฟฟิศบนคอมนี้</small></span><button type="button" class="btn small ghost danger" id="quitApp">ออกจากแอป</button></div>
+        </div>
+      </section>
+
         </div>
         <footer class="set-foot">
-          <button type="button" class="btn ghost danger" id="quitApp" title="ปิดเซิร์ฟเวอร์และหน้าต่าง">ออกจากแอป</button>
-          <button type="button" class="btn ghost" id="updCheck" title="ถาม GitHub ว่ามีเวอร์ชันใหม่ไหม">ตรวจหาอัปเดต</button>
-          <span class="set-ver" id="setVer"></span>
           <span class="spacer"></span>
           <button type="button" class="btn ghost" id="settingsCancel">ยกเลิก</button>
           <button type="submit" class="btn primary">บันทึก</button>
@@ -1153,6 +1173,17 @@
     </div>
   </dialog>
 
+  <!-- release notes (lib/whatsnew.js): once after an update, and from settings / the command palette -->
+  <dialog id="whatsNewDialog" class="wn" aria-labelledby="wnTitle">
+    <div class="dlg-head">
+      <div class="wn-title"><h2 id="wnTitle">มีอะไรใหม่</h2><small id="wnSub"></small></div>
+      <span class="spacer"></span>
+      <button type="button" class="set-x" id="wnX" aria-label="ปิด">✕</button>
+    </div>
+    <div class="wn-list" id="wnList" data-notr></div>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn primary" id="wnOk">รับทราบ</button></div>
+  </dialog>
+
   <dialog id="newsDialog" class="nw">
     <header class="nw-bar">
       <span class="nw-logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h4"/></svg></span>
@@ -1224,7 +1255,7 @@
     <div class="snd-h">เสียง</div>
     <div class="snd-line"><label class="snd-tg"><input type="checkbox" class="switch" name="musicOn"><span>เพลง</span></label><input type="range" name="musicVol" min="0" max="100" step="1" aria-label="ความดังเพลง"></div>
     <div class="snd-line"><label class="snd-tg"><input type="checkbox" class="switch" name="ambOn"><span>บรรยากาศ</span></label><input type="range" name="ambVol" min="0" max="100" step="1" aria-label="ความดังเสียงบรรยากาศ"></div>
-    <p class="snd-note">เปลี่ยนได้ที่ ตั้งค่า → การแสดงผลและเสียง ด้วย</p>
+    <p class="snd-note">เปลี่ยนได้ที่ ตั้งค่า → เสียง ด้วย</p>
   </div>
 
   <!-- code map: the project as a city (holo table in the planning room) -->
