@@ -633,6 +633,7 @@ function ensureRt(id) {
       lastAt: s.lastAt || 0,                                            // the last run on this conversation (its cache lives an hour)
       current: null, runner: null, meeting: null,
       guests: Array.isArray(s.guests) ? s.guests : [],   // teammates invited into this agent's chat
+      brief: s.brief || null,                            // what they were told about the chat when they joined (makeBrief)
       bases: s.bases && typeof s.bases === 'object' ? s.bases : {},   // sig → { sid, at }: base conversations new chats fork from
       ws: sd.ws || null, loc: '',                                       // the workspace their chats run in; where sessionId belongs ('' = the project)
       sessions: { ...sd.sessions },                                     // the conversations of the folders (from the side store)
@@ -659,7 +660,7 @@ function serializeState() {
   };
   for (const [id, r] of Object.entries(rt)) {
     const home = r.loc ? (r.sessions && r.sessions['']) || {} : r;
-    out.agents[id] = { sessionId: home.sessionId || null, log: r.log.filter((e) => !e.ws).slice(-MAX_LOG), cost: r.cost, ctx: home.ctx || 0, sessionCost: home.sessionCost || 0, lastModel: home.lastModel, memo: home.memo || null, lastAt: home.lastAt || 0, guests: r.guests, bases: r.bases };
+    out.agents[id] = { sessionId: home.sessionId || null, log: r.log.filter((e) => !e.ws).slice(-MAX_LOG), cost: r.cost, ctx: home.ctx || 0, sessionCost: home.sessionCost || 0, lastModel: home.lastModel, memo: home.memo || null, lastAt: home.lastAt || 0, guests: r.guests, brief: r.brief || null, bases: r.bases };
   }
   return JSON.stringify(out);
 }
@@ -1755,7 +1756,7 @@ function buildPrompt(agent, task, hasSession, head = hasSession ? '' : intro(age
     const host = agentById(task.guestOf) || {};
     const topic = task.topic ? `นี่คือเรื่อง "${task.topic}" ที่ ${host.name} ทำอยู่ ถ้าเขียน LOG ให้ใช้ชื่อนี้ตรงทุกตัวอักษร\n` : '';
     if (task.sent) return head + `(${styleRule(agent, task)} ${LOG_RULE})\n${wsLine(task)}${topic}${host.name} (@${host.id}) ส่งงานมาให้คุณในฐานะ ${agent.role || 'เพื่อนร่วมทีม'} คำตอบของคุณจะไปขึ้นในแชทของ ${host.name} ให้${config.player.name}เห็นด้วย ถ้ามีจุดที่ ${host.name} ต้องแก้ ส่งกลับด้วย [[SEND @${host.id}: ...]]\n${task.note || ''}\n${host.name}: ${task.text}`;
-    return head + `(${styleRule(agent, task)} ${LOG_RULE})\n${wsLine(task)}${topic}${config.player.name} ชวนคุณเข้าร่วมแชทกับ ${host.name} (@${host.id}) ในฐานะ ${agent.role || 'เพื่อนร่วมทีม'}\n${task.note || ''}\n${config.player.name}: ${task.text}`;
+    return head + `(${styleRule(agent, task)} ${LOG_RULE})\n${wsLine(task)}${topic}${config.player.name} ชวนคุณเข้าร่วมแชทกับ ${host.name} (@${host.id}) ในฐานะ ${agent.role || 'เพื่อนร่วมทีม'}\n${guestBrief(host.id, agent.id)}${task.note || ''}\n${config.player.name}: ${task.text}`;
   }
   if (task.mode === 'chat' && task.call) return head + `(${styleRule(agent, task)})\n${callRule(agent)}\n${wsLine(task)}${config.player.name} (ทางโทรศัพท์): ${task.text}`;
   if (task.mode === 'chat' || !tk) {
@@ -2730,6 +2731,44 @@ function sendOn(agent, task, raw, reply) {
   }
 }
 // the teammates in this chat see what was asked and done, and chip in from their role (a tester tests, a reviewer reviews)
+/* ---- what a teammate invited into a chat knows to start with (user 22 Dec 2026: "เหมือนมีคนมาอธิบายก่อนเริ่ม", and
+   the same whatever AI each one runs on). When someone joins, the office writes a brief of the chat so far from its own log
+   (what was asked and answered, whoever answered and on whichever AI) with the shared text AI (officeText), and every run of
+   a guest in that chat carries it. No brief (mock, no answer, not made yet): the latest messages as they are. */
+const BRIEF_SYS = 'You brief a teammate who joins a conversation midway. Write in Thai, plain text, at most 15 short bullet lines: the goal, what was decided or done (files, behaviour), what is still open, and what the newcomer must not redo. No preamble.';
+function chatLines(host, n = 24) {
+  const where = wsOf(host.id)?.path;
+  const log = ensureRt(host.id).log.filter((e) => (where ? samePath(e.ws, where) : !e.ws) && e.text && ['task', 'result', 'guest', 'to-guest'].includes(e.kind) && e.mode !== 'compact');
+  const who = (e) => (e.kind === 'task' ? e.fromName || config.player.name : e.kind === 'guest' ? e.fromName : e.kind === 'to-guest' ? `${config.player.name} ถึง ${e.toName}` : host.name);
+  return log.slice(-n).map((e) => `${who(e)}: ${clip(stripTags(String(e.text)).replace(/\s+/g, ' '), e.kind === 'task' || e.kind === 'to-guest' ? 600 : 1200)}`);
+}
+function rawBrief(host) { const l = chatLines(host, 10); return l.length ? `ข้อความล่าสุดในแชทของ ${host.name} (ระบบตัดมาให้):\n${l.join('\n')}` : ''; }
+async function makeBrief(host, ids) {
+  const r = ensureRt(host.id), lines = chatLines(host);
+  if (!lines.length) { r.brief = null; return; }
+  const run = (r.briefRun = (r.briefRun || 0) + 1);
+  let text = '';
+  if (!mockText()) {
+    try {
+      const { result, res } = await officeText(BRIEF_SYS, `แชทระหว่าง ${config.player.name} กับ ${host.name} (${host.role || 'เพื่อนร่วมทีม'}):\n${clip(lines.join('\n'), 14000)}`, 'haiku', 120000);
+      if (res) addUsage('brief', 'light', res);
+      text = clip(String(result || '').trim(), 4000);
+    } catch (e) { console.log(`      สรุปแชทให้คนที่ชวนเข้ามาไม่สำเร็จ: ${e.message}`); }
+  }
+  if (r.briefRun !== run) return;   // invited again meanwhile: the newer one stands
+  r.brief = { text: text ? `สรุปแชทของ ${host.name} ก่อนคุณเข้าร่วม:\n${text}` : rawBrief(host), at: now(), ai: !!text };
+  persist();
+  // only the ones still here: the summary takes a while, and "sent to X" came after "X left" (user 22 Dec 2026)
+  const here = ids.filter((g) => (r.guests || []).includes(g) && agentById(g));
+  if (here.length) addLog(host.id, { kind: 'system', text: `ส่งสรุปเรื่องที่คุยกันให้ ${here.map((g) => agentById(g).name).join(', ')} แล้ว เป็นความจำพื้นฐานก่อนเริ่ม` });
+}
+// for a guest's run: the brief of the chat it joined (only someone invited, not one handed a task with [[SEND]])
+function guestBrief(hostId, guestId) {
+  const r = ensureRt(hostId), host = agentById(hostId);
+  if (!host || !(r.guests || []).includes(guestId)) return '';
+  const t = (r.brief && r.brief.text) || rawBrief(host);
+  return t ? `ความจำพื้นฐาน (เรื่องที่คุยกันในแชทนี้ก่อนหน้า):\n${t}\n\n` : '';
+}
 function inviteGuests(host, task, reply) {
   const guests = (ensureRt(host.id).guests || []).map(agentById).filter((g) => g && g.id !== host.id);
   if (!guests.length) return;
@@ -3901,6 +3940,8 @@ function handleMessage(ws, msg) {
       if (added.length) addLog(host.id, { kind: 'system', text: `ชวน ${added.map((g) => agentById(g).name).join(', ')} เข้าร่วมแชท จะช่วยดูหลัง ${host.name} ตอบทุกครั้ง พิมพ์ @ชื่อ เพื่อคุยกับคนนั้นโดยตรง` });
       if (gone.length) addLog(host.id, { kind: 'system', text: `${gone.map((g) => (agentById(g) || { name: g }).name).join(', ')} ออกจากแชทแล้ว` });
       for (const g of added) broadcast({ t: 'visit', from: g, to: host.id, reason: 'join' });
+      if (added.length) makeBrief(host, added).catch(() => {});
+      else if (!r.guests.length) r.briefRun = (r.briefRun || 0) + 1;   // everyone left: a summary still being written is dropped
       persist();
       pushAgent(host.id);
       break;
