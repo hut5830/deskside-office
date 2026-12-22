@@ -21,9 +21,9 @@ const os = require('os');
 const { spawn, spawnSync, execFile } = require('child_process');
 const { WebSocketServer } = require('ws');
 const { fetchCalendar } = require('./lib/calendar');
-const { changeFromTool, preview: changePreview, revertChanges } = require('./lib/changes');
+const { changeFromTool, cleanHunks, preview: changePreview, revertChanges } = require('./lib/changes');
 const { buildBrain, searchCode, impactOf } = require('./lib/brain');
-const { gitStatus, gitStage, gitBase, gitBrief, gitStagedDiff, gitCommit } = require('./lib/git');
+const { gitStatus, gitStage, gitBase, gitBrief, gitStagedDiff, gitCommit, gitSnap, gitRunDiff, gitRunChanges } = require('./lib/git');
 const { createServers, suggestAll: suggestRun } = require('./lib/servers');
 const { createShots } = require('./lib/shots');
 const { createMedia } = require('./lib/media');
@@ -1329,7 +1329,7 @@ function recordChange(agent, task, ch) {
   if (!store) mapScan = null;
   let cs = (store ? store.sets : changesets).find((x) => x.taskId === task.id);
   if (!cs) {
-    cs = { taskId: task.id, agentId: agent.id, ticketId: task.ticketId, ts: now(), mock: !!ENV.mock, reverted: false, items: [], ws: task.ws || undefined };
+    cs = { taskId: task.id, agentId: agent.id, ticketId: task.ticketId, ts: now(), mock: !!ENV.mock && ch.tool !== 'git', reverted: false, items: [], ws: task.ws || undefined };
     // what was asked and answered goes with the edits: tasks keep only the last MAX_TASKS, changesets live longer, and a
     // set whose task was gone showed "ไม่มีชื่อเรื่อง · ไม่มีคำอธิบาย" in the editor's "ที่มาของการแก้" (user 22 Dec 2026)
     cs.task = taskBrief(task);
@@ -2318,6 +2318,9 @@ function activityOf(name) {
 
 function startTask(agent, task) {
   const r = ensureRt(agent.id);
+  // what git shows before the run: an AI other than Claude that may write (its edits are recorded from git when it ends,
+  // gitRecord), or someone invited to this chat (told what the run changed, inviteGuests)
+  if (gitWrites(agent, task) || (task.mode === 'chat' && !task.guestOf && (r.guests || []).length)) { gitBefore.set(task.id, gitSnap(task.ws || projectDir(), gitWrites(agent, task)).catch(() => null)); for (const k of gitBefore.keys()) { if (gitBefore.size <= 20) break; gitBefore.delete(k); } }
   task.provider = agent.provider;
   task.status = 'running';
   task.startedAt = now();
@@ -2371,7 +2374,7 @@ function startTask(agent, task) {
     onEvent: (j) => handleEvent(agent, task, j),
   });
   r.runner = run;
-  run.done.then((res) => finishTask(agent, task, res));
+  run.done.then(async (res) => { await gitRecord(agent, task).catch((e) => console.log(`      อ่านการแก้จาก git ไม่สำเร็จ: ${e.message}`)); finishTask(agent, task, res); });
 }
 
 /* The live card in the chat: what the model is doing this moment, from --include-partial-messages.
@@ -2689,7 +2692,7 @@ function finishTask(agent, task, res) {
   if (cs && cs.items.length && !stopped && !task.ws) autoTest(agent.id);
   if (cs) { cs.task = taskBrief(task); if (cs.ws) wsSave(storeOf(cs)); }   // the reply, for the editor's "where it came from"
   if (task.guestOf && !stopped) addLog(task.guestOf, { kind: 'guest', from: agent.id, fromName: agent.name, text: clean || task.result || 'เสร็จแล้ว', ok, taskId: task.id, cost: task.costUsd, model: res.model, ...runMeta(res, task) });
-  else if (!tk && ok && task.mode === 'chat' && task.from === 'user' && !task.solo && !task.call) inviteGuests(agent, task, clean);
+  else if (!tk && ok && task.mode === 'chat' && task.from === 'user' && !task.solo && !task.call) inviteGuests(agent, task, clean).catch((e) => console.log(`      ส่งงานให้คนที่ชวนเข้าแชทไม่สำเร็จ: ${e.message}`));
   if (ok && !stopped && task.mode === 'chat' && !task.call) sendOn(agent, task, raw, clean);
   r.wsRun = null;
   autoCompact(agent, task, ok);
@@ -2745,8 +2748,9 @@ function chatLines(host, n = 24) {
 function rawBrief(host) { const l = chatLines(host, 10); return l.length ? `ข้อความล่าสุดในแชทของ ${host.name} (ระบบตัดมาให้):\n${l.join('\n')}` : ''; }
 async function makeBrief(host, ids) {
   const r = ensureRt(host.id), lines = chatLines(host);
-  if (!lines.length) { r.brief = null; return; }
   const run = (r.briefRun = (r.briefRun || 0) + 1);
+  // nothing said yet when they joined: nothing to tell (the messages that follow reach them anyway)
+  if (!lines.length) { r.brief = { text: '', at: now(), ai: false }; persist(); return; }
   let text = '';
   if (!mockText()) {
     try {
@@ -2766,17 +2770,53 @@ async function makeBrief(host, ids) {
 function guestBrief(hostId, guestId) {
   const r = ensureRt(hostId), host = agentById(hostId);
   if (!host || !(r.guests || []).includes(guestId)) return '';
-  const t = (r.brief && r.brief.text) || rawBrief(host);
+  const t = r.brief ? r.brief.text : rawBrief(host);   // (no brief yet: still being written)
   return t ? `ความจำพื้นฐาน (เรื่องที่คุยกันในแชทนี้ก่อนหน้า):\n${t}\n\n` : '';
 }
-function inviteGuests(host, task, reply) {
+// git as it was when a run began (startTask): Promise of gitSnap, taken by gitRecord / inviteGuests
+const gitBefore = new Map();
+/* the edits of an AI other than Claude (user 22 Dec 2026: diff, Undo, "where it came from", the QA review, Log work and the
+   tests after edits all read the office's record of edits, which only Claude's edit calls filled): a run that may write
+   (Codex / Ollama with write on, not a read-only kind of run) is compared with git as it was when it began, and each file
+   it changed is recorded like an edit call (tool 'git'). Another run going on in the same folder meanwhile: the files it
+   recorded are left out; two AIs other than Claude in one folder at once cannot be told apart */
+const gitWrites = (agent, task) => ai.external(agent) && ai.canWrite(agent) && !forceMock && !['update', 'plan', 'compact', 'peer'].includes(task.mode) && !task.call;
+async function gitRecord(agent, task) {
+  if (!gitWrites(agent, task) || !gitBefore.has(task.id)) return;
+  const before = await gitBefore.get(task.id);
+  if (!(ensureRt(agent.id).guests || []).length) gitBefore.delete(task.id);   // (with guests, inviteGuests takes it)
+  if (!before) return;
+  const since = task.startedAt || 0;
+  const others = new Set(changesets.concat(allWsSets()).filter((c) => c.taskId !== task.id).flatMap((c) => c.items.filter((it) => (it.ts || 0) >= since).map((it) => path.resolve(it.file).toLowerCase())));
+  const list = await gitRunChanges(task.ws || projectDir(), before, (abs) => others.has(path.resolve(abs).toLowerCase()));
+  for (const ch of list) {
+    const { hunks, truncated } = cleanHunks(ch.hunks);
+    recordChange(agent, task, { ...ch, hunks, truncated });
+  }
+  if (list.length) console.log(`      ${agent.name}: บันทึกการแก้ ${list.length} ไฟล์จาก git`);
+}
+async function inviteGuests(host, task, reply) {
+  const snap = gitBefore.get(task.id);
+  gitBefore.delete(task.id);
   const guests = (ensureRt(host.id).guests || []).map(agentById).filter((g) => g && g.id !== host.id);
   if (!guests.length) return;
   const cs = findSet(task.id);
-  const files = cs ? [...new Set(cs.items.map((it) => it.rel || relFile(it.file)))] : [];
-  const diff = files.length ? changesDiff((c) => c.taskId === task.id, 6000) : '';
+  let files = cs ? [...new Set(cs.items.map((it) => it.rel || relFile(it.file)))] : [];
+  let diff = files.length ? changesDiff((c) => c.taskId === task.id, 6000) : '', how = '';
+  // the office keeps no diff of its own (another AI than Claude, or edits made by a command): what git saw change in this run
+  // (user 22 Dec 2026: "ส่ง diff จาก git status ตอนเจ้าของแชทไม่ใช่ claude")
+  const before = !files.length && snap ? await snap : null;
+  if (before) {
+    try {
+      const g = await gitRunDiff(task.ws || projectDir(), before, 6000);
+      if (g.files.length) {
+        files = g.files; diff = g.diff;
+        how = `(จาก git: diff เทียบกับ commit ล่าสุด${g.earlier.length ? ` ไฟล์ ${g.earlier.join(', ')} มีที่แก้ค้างไว้ก่อนรอบนี้ปนอยู่ด้วย` : ''})\n`;
+      }
+    } catch { /* no git here: as before */ }
+  }
   const note = [`${config.player.name} สั่ง ${host.name}: ${clip(task.text, 1500)}`, `${host.name} ตอบ: ${clip(reply || '', 3000)}`,
-    files.length ? `ไฟล์ที่ ${host.name} แก้: ${files.join(', ')}\n${diff}` : `${host.name} ไม่ได้แก้ไฟล์`,
+    files.length ? `ไฟล์ที่ ${host.name} แก้: ${files.join(', ')}\n${how}${diff}` : `${host.name} ไม่ได้แก้ไฟล์${!before && !cs && ai.external(host) ? ' (หรือแก้แต่ออฟฟิศไม่เห็น: ไม่มี git ในโฟลเดอร์นี้)' : ''}`,
     `ช่วยในส่วนของคุณตามตำแหน่ง (เช่น ตรวจ ทดสอบ รันเทสต์ หรือให้ความเห็น) ถ้ามีจุดที่ ${host.name} ต้องแก้ ให้บอกเป็นข้อๆ ชัดๆ ถ้าไม่มีปัญหาให้บอกสั้นๆ ว่าผ่าน`].join('\n');
   const lg = parseLog(task.result), topic = lg ? topicTitle(lg.title) : '';
   for (const g of guests) enqueue(g.id, `ช่วยดูที่ ${host.name} เพิ่งทำในแชท`, host.id, 0, { mode: 'chat', guestOf: host.id, note, topic });
