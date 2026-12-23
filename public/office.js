@@ -741,6 +741,11 @@
       }
       if (seated) { e = [side * 7.4, T + 11.5]; h = [side * 2.2 + 5.5, W + 2.6]; }     // hands rest on the lap
       if (o.typing || o.reach) { e = [side * 8.6, T + 12]; h = [side * 3.4 + 4, T + 8.6 + typing]; }
+      if (o.homeDesk) {
+        // The home keyboard sits farther to the right than an office laptop.
+        e = [behind ? -4 : 10, T + 11];
+        h = [behind ? 4 : 16, T + (behind ? 4 : 7) + typing];
+      }
       if (o.deskProfile) {
         s[0] = behind ? 5 : -4;
         e = [behind ? 10 : -1, T + 13];
@@ -3347,9 +3352,10 @@
   const WORK_START = 9, WORK_END = 18;
   const BKK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   function workHours(date = new Date()) {
-    const [h, m] = BKK.format(date).split(':').map(Number), t = h + m / 60;
+    const time = BKK.format(date);
+    const [h, m] = time.split(':').map(Number), t = h + m / 60;
     const next = t < WORK_START ? WORK_START - t : t < WORK_END ? WORK_END - t : 24 - t + WORK_START;   // hours to the next change
-    return { off: t < WORK_START || t >= WORK_END, nextAt: date.getTime() + next * 3600000 };
+    return { time, off: t < WORK_START || t >= WORK_END, nextAt: date.getTime() + next * 3600000 };
   }
   // what still glows with the lights off: screens and machines, not lamps
   const LIT_WHEN_OFF = new Set(['fairy', 'monitor', 'tv', 'ci', 'rack', 'arcade', 'vending', 'aqua', 'holo', 'fest']);
@@ -3594,6 +3600,7 @@
 
   function screenState(a, t) {
     if (!a) return 'none';
+    if (Office.taskCam?.id === a.id && Office.taskCam.monitor) return 'follow:' + Office.taskCam.monitor;
     if (a.meeting && !a.current) return 'meet';
     if (a.status === 'error') return 'err' + Math.floor(t * 2);
     if (a.status !== 'working' || !a.current) return 'idle' + Math.floor(t * 3);
@@ -3647,6 +3654,7 @@
     mount(canvas, opts = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      this.onWorkHours = opts.onWorkHours;
       Object.assign(this, { onSelect: opts.onSelect, onTalk: opts.onTalk, onNear: opts.onNear, onFps: opts.onFps, onObject: opts.onObject, onDiff: opts.onDiff, onScene: opts.onScene });
       window.addEventListener('pagehide', () => this.posSave());
       this.updateWork();
@@ -4671,6 +4679,59 @@
       this.follow = true; this.wake();
       this.player.walkTo(z.x + 1, z.row === 0 ? z.y + z.d - 1 : z.y);
     },
+    // Follow Task borrows the camera only. The player, click target and normal zoom limits stay independent.
+    followDesk(id, right = 0, bottom = 0) {
+      const old = this.taskCam;
+      if (this.offHours) id = null;
+      if (!id) {
+        if (!old) return;
+        this.taskCam = null;
+        Object.assign(this, old.saved);
+        this.resize();
+        this.lastFrame = null;
+        this.wake();
+        return;
+      }
+      if (old && old.id === id) {
+        if (old.right !== right || old.bottom !== bottom) { Object.assign(old, { right, bottom }); this.wake(); }
+        return;
+      }
+      const saved = old ? old.saved : { zoom: this.zoom, zoomGoal: this.zoomGoal, cam: { ...this.cam }, camTarget: this.camTarget, follow: this.follow, camGoal: this.camGoal };
+      this.taskCam = { id, saved, right, bottom, start: performance.now(), from: this.view || this.viewCenter(), zoom: this.zoom, switching: !!old };
+      this.zoomGoal = this.camTarget = null;
+      this.follow = false;
+      this.smooth(1250);
+      this.wake();
+    },
+    deskStatus(status) {
+      if (!this.taskCam || this.taskCam.monitor === status) return;
+      this.taskCam.monitor = status;
+      this.wake();
+    },
+    deskFrame() {
+      const f = this.taskCam, ch = this.chars.get(f.id);
+      const seat = this.world.seats[f.id] || ch;
+      if (!seat) return this.viewCenter();
+      // The person may be working on a portable computer away from their assigned seat.
+      const mobile = ch && ch.laptopWork && ch.laptopWork();
+      const gx = mobile ? ch.x : seat.x, gy = mobile ? ch.y : seat.y - 0.62;
+      const z = elAt(gx, gy) + (mobile ? 0.95 + (ch.sitZ || 0) : 0.94);
+      const [x, y] = P(gx, gy, z);
+      const w = this.canvas.width / this.dpr - f.right, h = this.canvas.height / this.dpr - f.bottom;
+      const scale = clamp(Math.min(w / 218, h / 203), 0.8, this.in3d() ? 2.1 : 4.2) * this.dpr;
+      const t = REDUCED ? 1 : clamp((performance.now() - f.start) / 1080, 0, 1);
+      const p = t * t * (3 - 2 * t);
+      // Pull back between desks so the transfer remains visible across distant rooms.
+      const end = scale / this.fitScale;
+      const zoom = f.switching ? lerp(f.zoom, end, p) / (1 + Math.sin(Math.PI * p) * 2.4) : lerp(f.zoom, end, p * p);
+      this.zoom = Math.max(1, zoom);
+      this.scale = this.fitScale * this.zoom;
+      if (t < 1) { this.zoomChangedAt = performance.now(); this.camMoving = true; }
+      const k = f.switching ? p : 1 - (1 - p) ** 3;
+      // The 3D camera projects the actual height above the floor, including raised departments.
+      if (this.in3d()) f.aim = { x: gx, y: gy, z, k };
+      return { x: lerp(f.from.x, x + f.right * this.dpr / (2 * scale), k), y: lerp(f.from.y, y + f.bottom * this.dpr / (2 * scale), k) };
+    },
     focusZone(id) {
       const z = this.world && this.world.zones.find((x) => x.id === id);
       if (!z) { this.camTarget = null; this.follow = false; this.setZoom(1); return; }
@@ -4894,7 +4955,7 @@
       if (this.scene === 'village') for (const [id, ch] of this.chars) if (ch.gone) this.chars.delete(id);
       let moved = false;
       try { moved = !!(this.player && this.player.update(dt, this.keys)); } catch (e) { this.report(e, 'player'); }
-      if (moved) {
+      if (moved && !this.taskCam) {
         this.follow = true; this.camTarget = null;
         if (this.zoom < 1.5 && !this.zoomGoal) { this.zoomGoal = 1.9; this.recenter = true; }   // walking at overview scale is hard to see
       }
@@ -4989,7 +5050,7 @@
       }
       if (this.clickMarker && this.t >= this.clickMarker.until) this.clickMarker = null;
 
-      this.view = this.viewCenter();
+      this.view = this.taskCam ? this.deskFrame() : this.viewCenter();
       this.tx = Math.round(this.canvas.width / 2 - this.view.x * this.scale);
       this.ty = Math.round(this.canvas.height / 2 - this.view.y * this.scale - ((this.inset || 0) * this.dpr) / 2);
       const v3 = this.v3;
@@ -5488,11 +5549,14 @@
     // office hours and the light switch: a switch holds until the next start or end of the day
     updateWork() {
       const w = workHours();
+      const changed = this.offHours !== w.off || (w.off && this.officeClock !== w.time);
+      this.officeClock = w.time;
       if (this.lightOverride === undefined) { try { this.lightOverride = JSON.parse(localStorage.getItem('ao.lights')) || null; } catch { this.lightOverride = null; } }
       const ov = this.lightOverride && this.lightOverride.until > Date.now() ? this.lightOverride : null;
       this.offHours = w.off;
       const lo = ov ? !!ov.off : w.off;
       if (lo !== this.lightsOff) { this.lightsOff = lo; this.nightSig = null; if (this.world) this.wake(); }
+      if (changed) this.onWorkHours?.();
     },
     toggleLights() {
       this.lightOverride = { off: !this.lightsOff, until: workHours().nextAt };
@@ -5554,6 +5618,7 @@
     },
 
     drawOverlay(c) {
+      if (this.taskCam) return; // the follow panel replaces bubbles and name tags over the monitors
       const s = this.scale / this.dpr;
       const k = this.dpr * clamp(0.75 + s * 0.22, 0.85, 1.35);
       const compact = s < 0.85;
@@ -5951,6 +6016,20 @@
         drawPerson(c, 0, 0, look, dir, 'stand', 0, { seed: 1, still: true });
         return cv.toDataURL();
       });
+    },
+    // Draw a separate seated portrait. The office actor stays on its normal route to the lift.
+    drawHomeWorker(canvas, agent, typing) {
+      const c = canvas.getContext('2d');
+      const person = { agent, look: agent.look };
+      const design = actorDesign25(person);
+      const scale = 4.25 / (design ? design.height * designScale25(false) : 1);
+      c.clearRect(0, 0, canvas.width, canvas.height);
+      c.save();
+      c.translate(canvas.width / 2, canvas.height - 58);
+      c.scale(scale * 2, scale * 2);
+      drawPerson(c, 0, 0, agent.look, 'N', 'sit', REDUCED ? 0 : performance.now() / 1000,
+        { design, seed: hash(agent.id), homeDesk: true, typing, noShadow: true, still: REDUCED });
+      c.restore();
     },
     avatar(look, size = 72, style) {
       if (style) return this.withStyle(style, () => this.avatar(look, size));
@@ -9504,6 +9583,14 @@
     const status = a ? a.status : 'idle';
     const act = a ? a.activity : '';
     const inner = (fill) => faceRect(c, F, 0.04, 0.07, 0.92, 0.86, fill, null);
+    const monitor = a && Office.taskCam?.id === a.id && Office.taskCam.monitor;
+    if (monitor) {
+      const color = monitor === 'done' ? '#62e9bd' : monitor === 'failed' ? '#ff8997' : '#ffcb59';
+      inner('#101d35');
+      faceRect(c, F, 0.1, 0.76, 0.8, 0.05, color);
+      faceText(c, F, [{ text: monitor.toUpperCase(), y: 108, size: 42, color }]);
+      return;
+    }
     if (a && a.meeting && !a.current) { inner('#2a3150'); faceRect(c, F, 0.3, 0.35, 0.4, 0.3, '#a48bff'); return; }
     if (status === 'error') { inner('#4a1622'); if (Math.floor(t * 2) % 2) faceRect(c, F, 0.45, 0.3, 0.1, 0.45, '#ff6b6b'); return; }
     if (status !== 'working' || !a.current) {

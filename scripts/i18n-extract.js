@@ -7,7 +7,7 @@ const acorn = require('acorn');
 
 const ROOT = path.join(__dirname, '..');
 const TH = /[\u0E00-\u0E7F]/;
-const FILES = ['public/index.html', 'public/app.js', 'public/office.js', 'public/office3d.js', 'public/hub3d.js', 'public/handctl.js', 'public/sw.js',
+const FILES = ['public/index.html', 'public/app.js', 'public/follow.js', 'public/office.js', 'public/office3d.js', 'public/hub3d.js', 'public/handctl.js', 'public/sw.js',
   'server.js', ...fs.readdirSync(path.join(ROOT, 'lib')).filter((f) => f.endsWith('.js') && f !== 'permit-mcp.js').map((f) => 'lib/' + f),
   'public/style.css', 'windows/launcher.ps1',
   'extension/popup.html', 'extension/clip.html', 'extension/popup.js', 'extension/background.js', 'extension/clip.js', 'extension/page.js'];

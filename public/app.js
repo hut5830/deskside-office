@@ -140,6 +140,7 @@
     mute: '<path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6"/>',
     keyboard: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8M10 13h4"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    follow: '<path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="m10 8 6 4-6 4Z" fill="currentColor"/>',
     rewind: '<path d="M11 19 2 12l9-7zM22 19l-9-7 9-7z"/>',
     headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
     bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/>',
@@ -300,6 +301,13 @@
     ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } bootMessage(m); };
     ws.onclose = () => {
       if (state.quitting) return;
+      followTask.offline();
+      // These reads can't receive a reply on a replacement socket. Allow a fresh request.
+      for (const [id, reply] of state.pending) {
+        if (!reply.workPreview) continue;
+        state.pending.delete(id);
+        reply(null);
+      }
       setEnv(null);
       const now = state.reconnectNow;   // just unlocked: the session is there, nothing to wait for
       state.reconnectNow = false;
@@ -582,6 +590,7 @@
       }
       default:
     }
+    followTask.update(msg);
   }
 
   function syncOffice() {
@@ -619,6 +628,8 @@
     const open = tks.filter((t) => t.status !== 'done').length;
     const review = tks.filter((t) => t.status === 'review' || waitsForYou(t)).length;
     renderDockBadge();
+    // the globe in the search field: turns while anyone works (orange while a permission waits: renderPermits)
+    document.body.classList.toggle('ai-live', busy > 0);
     const blocked = tks.filter((t) => t.status === 'blocked').length;
     $('#hudStats').innerHTML =
       `<span class="stat-chip"><i style="background:var(--mint)"></i><b>${busy}/${all.length}</b> <span class="sl">ทำงานอยู่</span></span>` +
@@ -733,6 +744,7 @@
     nav.innerHTML = btn('rooms', village ? ic('map') : ic('building'), village ? 'ที่ต่างๆ ในหมู่บ้าน' : 'ห้อง (เดินไป)', '#5f7398', '<span class="dk-more">▴</span>') + '<span class="dk-sep"></span>'
       + btn('new', ic('plus'), 'งานใหม่', '#e0a72e')
       + btn('review', ic('inbox'), 'งานรอตรวจ', '#7b62d6', '<span class="dk-badge" id="dkReview" hidden></span>')
+      + (village ? '' : btn('follow', ic('follow'), 'Follow Task (ตามงานไปที่โต๊ะ)', '#b58a2c'))
       + btn('meet', ic('users'), 'เรียกประชุม', '#2f8f83', live ? '<span class="dk-live"></span>' : '')
       + btn('log', ic('list'), 'Log work', '#3f7fd0')
       + btn('code', ic('keyboard'), 'แก้โค้ด (Ctrl+P หาไฟล์)', '#2f6fb3')
@@ -767,6 +779,7 @@
     if (act === 'rooms') { dockRooms.hidden = !dockRooms.hidden; return; }
     if (act === 'new') newPick(b);
     else if (act === 'review') openReview();
+    else if (act === 'follow') followTask.toggle();
     else if (act === 'meet') openMeetingDialog();
     else if (act === 'log') openWorklog();
     else if (act === 'code') openEditor();
@@ -834,6 +847,7 @@
   $('#side').dataset.tab = 'team';
   // via 'laptop' = opened at the notebook itself (E or a click on it)
   function toggleSide(hide, via) {
+    if (!hide) followTask.close();
     if (hide && state.chatWith && state.chatVia === 'phone') closeChat();
     const app = $('#app');
     if (!hide && (app.classList.contains('side-hidden') || via === 'laptop')) {
@@ -1098,6 +1112,7 @@
   // via 'office' (walked up to them, clicked them) or 'phone' (the team list); unsaid = the phone when it is out
   function openChat(id, via) {
     if (!state.agents.has(id)) return;
+    followTask.close();
     via = via || (phoneMode() && !$('#app').classList.contains('side-hidden') ? 'phone' : 'office');
     if (state.chatWith !== id && attach.list.length) clearAttach();
     if (talk.on && talk.agent !== id) setTalk(false);
@@ -1203,6 +1218,7 @@
   function renderChatHead() {
     const a = state.agents.get(state.chatWith);
     if (!a) return closeChat();
+    $('#chatFollow').hidden = !a.current || !!replay.on;
     const pic = state.chatVia === 'phone' ? avatarURL(a.look) : portraitURL(a.look);
     if ($('#chatAvatar').getAttribute('src') !== pic) $('#chatAvatar').src = pic;
     $('#chat').style.setProperty('--ag', a.look.shirt);
@@ -1691,7 +1707,7 @@
     const ad = `-${((Date.now() % 6000) / 1000).toFixed(2)}s`;
     return `<div class="card live nx ph-${p.ph}" data-nx="${esc(it.key || '')}" style="--ad:${ad}">
       <div class="nx-head">
-        <span class="nx-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="nx-dots orb on" aria-hidden="true"><i></i><i></i><i></i></span>
         <div class="nx-ttl"><b class="nx-ph">${title}</b><span class="nx-sub">${esc(p.sub || sub0)}</span></div>
         <span class="nx-clock"><span class="nx-pt" data-t0="${p.t0 || ''}">${p.t0 ? secs(Date.now() - p.t0) : ''}</span><span class="nx-tt" data-t0="${started}">${mmss(Date.now() - started)}</span></span>
       </div>
@@ -2083,13 +2099,16 @@
     const el = $('#permits');
     // the terminal window is modal (on top of everything): its requests show over it, answered without closing it
     const term = $('#termDialog');
-    const to = term && term.open ? $('#tmPermits') : $('#codemapDialog').open ? $('#codemapDialog .cm-stage') : !$('#app').classList.contains('side-hidden') ? $('.phone-screen') : permitHomeEl();
+    const to = term && term.open ? $('#tmPermits') : $('#codemapDialog').open ? $('#codemapDialog .cm-stage') : !$('#app').classList.contains('side-hidden') ? $('.phone-screen') : !$('#followStage').hidden ? $('.ft-permits') : permitHomeEl();
     if (el.parentElement !== to) to.appendChild(el);
   }
   function renderPermits() {
+    document.body.classList.toggle('ai-wait', state.permits.size > 0);
     const box = $('#permits');
     const list = [...state.permits.values()].sort((a, b) => a.at - b.at);
+    const followed = $('#followStage').dataset.permit;
     const show = list.slice(0, 3);
+    if (followed && state.permits.has(followed) && !show.some(p => p.id === followed)) show.push(state.permits.get(followed));
     box.hidden = !list.length;
     if (state.config) document.title = (list.length ? `(${list.length}) ` : '') + state.config.office.name;
     // keep cards that are still waiting, so a half-typed reason survives
@@ -2097,9 +2116,9 @@
     for (const p of show) if (!$(`.permit[data-id="${p.id}"]`, box)) box.insertBefore(permitCard(p), $('.pm-more', box));
     placePermits();
     let more = $('.pm-more', box);
-    if (list.length > 3) {
+    if (list.length > show.length) {
       if (!more) { more = document.createElement('div'); more.className = 'pm-more'; box.appendChild(more); }
-      more.textContent = `อีก ${list.length - 3} คำขอรออยู่`;
+      more.textContent = `อีก ${list.length - show.length} คำขอรออยู่`;
     } else if (more) more.remove();
   }
 
@@ -2589,7 +2608,8 @@
     const nexts = [...state.tickets.values()].filter((k) => k.after === t.id).sort((x, y) => x.no - y.no);
     const link = (k) => `<button type="button" class="linkbtn" data-kid="${k.id}">#${k.no} ${esc(k.title)}</button> ${av(k.assignee, 'av sm')} ${esc(agentName(k.assignee))} ${stChip(k.status)}`;
     box.innerHTML = `
-      <button class="back" type="button" id="tdBack">← งานทั้งหมด</button>
+      <div class="ft-ticket-nav"><button class="back" type="button" id="tdBack">← งานทั้งหมด</button>
+      ${t.assignee && !replay.on ? `<button type="button" class="ft-launch" id="tdFollow">${ic('follow')} Follow Task</button>` : ''}</div>
       <h2 class="td-title"><span class="no">#${t.no}</span>${esc(t.title)}</h2>
       <div class="statusbar" role="group" aria-label="สถานะ">${Object.keys(STATUS).map((s) => `<button type="button" data-s="${s}" aria-pressed="${t.status === s}">${STATUS[s]}</button>`).join('')}</div>
       <div class="td-fields">
@@ -2648,6 +2668,7 @@
       <ol class="timeline">${t.updates.slice().reverse().map((u) => `<li><div class="tl-meta">${av(u.by === 'user' ? 'user' : u.by, 'av sm')} <b>${esc(String(u.by).startsWith('meeting:') ? 'ที่ประชุม' : agentName(u.by))}</b> ${stChip(u.status)} <span>${ago(u.ts)}</span></div>${u.text ? `<div class="tl-text">${esc(u.text)}</div>` : ''}</li>`).join('')}</ol>
       <form class="comment" id="tdComment" autocomplete="off"><input placeholder="เขียนบันทึกหรือความเห็น" aria-label="บันทึก"><button class="btn small" type="submit">บันทึก</button></form>`;
     $('#tdBack').addEventListener('click', () => { state.ticketView = null; renderTickets(); });
+    $('#tdFollow')?.addEventListener('click', () => followTask.start({ ticketId: t.id }));
     $$('.statusbar button', box).forEach((b) => b.addEventListener('click', () => send({ t: 'ticket-edit', id: t.id, patch: { status: b.dataset.s } })));
     $('#tdAssignee').addEventListener('change', (e) => send({ t: 'ticket-edit', id: t.id, patch: { assignee: e.target.value || null } }));
     $('#tdPriority').addEventListener('change', (e) => send({ t: 'ticket-edit', id: t.id, patch: { priority: e.target.value } }));
@@ -4027,6 +4048,8 @@ function ibxLinkHTML(s, sync) {
       renderBoard(); setTimeout(renderBoard, 4100);
     });
     for (const ev of ['dragstart', 'dragover', 'drop', 'dragend']) $('#ibxPlanBox').addEventListener(ev, boardDrag);
+    for (const ev of ['pointerdown', 'wheel', 'keydown']) d.addEventListener(ev, () => bdFlyEnd(true), { capture: true, passive: true });
+    d.addEventListener('close', () => bdFlyEnd());
     d.addEventListener('keydown', boardKey);
     // Esc: the panel shuts first (the board stays, it is the home of the inbox)
     d.addEventListener('cancel', (e) => { if (plan.on && (board.open || board.more)) { e.preventDefault(); if (board.more) board.more = false; else board.open = ''; renderBoard(); } });
@@ -4292,7 +4315,7 @@ function ibxLinkHTML(s, sync) {
   function pullFx(d, P) {
     let fx = $('#ibxPullFx', d);
     if (!fx) { fx = document.createElement('div'); fx.id = 'ibxPullFx'; fx.className = 'pfx'; fx.hidden = true; d.appendChild(fx);
-      fx.addEventListener('click', (e) => { if (e.target.closest('[data-pfx-x]')) { ibx.fxSeen = (state.inbox.pull || {}).at || Date.now(); fx.hidden = true; fx.dataset.k = ''; } }); }
+      fx.addEventListener('click', (e) => { if (e.target.closest('[data-pfx-x]')) { ibx.fxSeen = (state.inbox.pull || {}).at || Date.now(); fx.hidden = true; fx.dataset.k = ''; boardSoon(120); } }); }
     const live = P && (P.state === 'waiting' || P.state === 'running');
     const ended = P && (P.state === 'done' || P.state === 'error') && P.at > (ibx.fxSeen || 0) && Date.now() - P.at < 8000 && ibx.fxFrom && ibx.fxFrom <= P.at;
     if (live && !ibx.fxFrom) ibx.fxFrom = Date.now() - 1;
@@ -4367,6 +4390,7 @@ function ibxLinkHTML(s, sync) {
     $('#ibxPlanBtn span').textContent = pl.busy ? 'AI กำลังแบ่งงาน…' : 'บอร์ด';
     d.classList.toggle('plan', plan.on);
     d.classList.toggle('list', view === 'list');
+    if (!plan.on) bdFlyEnd();
     $('#ibxPlanBox').hidden = !plan.on;
     if (plan.on) renderBoard();
     // the extension, in one word: connected or not (live from the server, no explanation)
@@ -4578,7 +4602,7 @@ function ibxLinkHTML(s, sync) {
      and the ones handed out in the last day (by you or by the AI after a pull). A task that is the same work as another rides
      folded under it. Click a card: the panel slides in from the right (move it, priority, the same work, hand it out). Drag a
      card to another column: a waiting one changes its pick (kept on the server), a ticket changes its owner. ---- */
-  const board = { open: '', expand: new Set(), drag: '', note: '', cpAt: 0, notes: new Map() };
+  const board = { open: '', expand: new Set(), drag: '', note: '', cpAt: 0, notes: new Map(), at: new Map(), seen: (() => { try { return Number(localStorage.getItem('ao.bdSeen')) || Date.now(); } catch { return Date.now(); } })(), air: null, think: false, hold: 0 };
   /* the card's note to whoever gets it (user 22 Dec 2026: "แนบคำอธิบายเพิ่มก่อนมอบงาน"): typed in the panel, kept on the
      server in the plan (inbox-plan-set {note}) and put first in the ticket's detail when the card is handed out */
   const bdNoteOf = (c) => (board.notes.has(c.key) ? board.notes.get(c.key) : (c.p && c.p.note) || '');
@@ -4625,30 +4649,137 @@ function ibxLinkHTML(s, sync) {
     for (const e of [...(tk.updates || [])].reverse()) { if (e.status !== 'blocked') break; const t = clean(e.text); if (t) return t; }
     return '';
   };
-  function bdCardHTML(c) {
+  function bdCardHTML(c, i) {
     const x = c.x, sz = bdSize(c.p), open = board.expand.has(c.key);
     const tag = c.stuck ? `<span class="bd-tag stuck">ติดปัญหา #${c.tk.no}</span>` : c.tk ? `<span class="bd-tag done">${x.byAi ? `${AI_SPARK}AI มอบ` : '✓ มอบแล้ว'} #${c.tk.no}</span>` : c.who ? (c.p.mine ? '<span class="bd-tag mine">จัดไว้แล้ว</span>' : `<span class="bd-tag ai">${AI_SPARK}AI จัด</span>`) : '';
     const ag = !c.tk && !c.who && c.ai && state.agents.get(c.ai);
     const hint = ag ? `<span class="bd-hint">${AI_SPARK}AI แนะนำ<img src="${avatarURL(ag.look)}" alt=""><b>${esc(ag.name)}</b></span>` : '';
     const dups = c.dups.length ? `<button type="button" class="bd-dup" data-bd-dup="${esc(c.key)}">${open ? `เรื่องเดียวกัน ${c.dups.length} งาน ▴` : `+${c.dups.length} เรื่องเดียวกัน ▾`}</button>`
       + (open ? `<div class="bd-dups">${c.dups.map((d) => `<div><span>${esc(d.x.title)}</span><small>ซ้ำ · ไม่มอบ</small><button type="button" class="bd-link" data-bd-split="${esc(d.key)}">แยกเป็นงานใหม่</button></div>`).join('')}</div>` : '') : '';
-    const landed = !c.tk && c.who && c.p && !c.p.mine && c.p.at && Date.now() - c.p.at < 1600;
+    // the AI is reading this one: a light passes down the cards (the delay follows the clock, so a redraw does not restart it)
+    const think = board.think && !c.tk && !(c.p && c.p.mine);
     const why = c.stuck ? bdWhy(c.tk).split('\n').find(Boolean) || '' : '';
-    return `<div class="bd-card${landed ? ' landed' : ''}${c.stuck ? ' stuck' : c.tk ? ' made' : ''}${!c.tk && x.firstAt && Date.now() - x.firstAt < 3 * 3600000 ? ' fresh' : ''}${c.dups.length && !open ? ' stack' : ''}${board.open === c.key ? ' sel' : ''}${!c.tk && !c.who && !c.ai ? ' wait' : ''}" draggable="true" data-bd-card="${esc(c.key)}"${landed ? ` style="--ld:-${Date.now() - c.p.at}ms"` : ''} title="${esc(c.p && c.p.why ? `AI: ${c.p.why}` : x.title)}">
+    return `<div class="bd-card${think ? ' think' : ''}${c.stuck ? ' stuck' : c.tk ? ' made' : ''}${!c.tk && x.firstAt && Date.now() - x.firstAt < 3 * 3600000 ? ' fresh' : ''}${c.dups.length && !open ? ' stack' : ''}${board.open === c.key ? ' sel' : ''}${!c.tk && !c.who && !c.ai ? ' wait' : ''}" draggable="true" data-bd-card="${esc(c.key)}"${think ? ` style="--td:${(i % 12) * 150 - (Date.now() % 2400) - 2400}ms"` : ''} title="${esc(c.p && c.p.why ? `AI: ${c.p.why}` : x.title)}">
       ${x.kind || x.project || x.extId ? `<span class="bd-top">${x.kind ? `<b class="bd-kind k-${esc(String(x.kind).toLowerCase().replace(/[^a-z]/g, ''))}">${esc(x.kind)}</b>` : ''}${x.project ? `<span class="bd-proj">${esc(x.project)}</span>` : ''}<span class="sp"></span>${x.extId ? `<span class="bd-id">#${esc(x.extId)}</span>` : ''}</span>` : ''}
       <span class="bd-t">${esc(x.title)}</span>
       ${c.tk ? '' : ibxBack(x)}${why ? `<span class="bd-why">${esc(why.slice(0, 140))}</span>` : ''}
       ${!c.tk && bdNoteOf(c).trim() ? `<span class="bd-hasnote" title="${esc(bdNoteOf(c).slice(0, 200))}">มีหมายเหตุ</span>` : ''}
       <span class="bd-m"><i class="bd-pri p-${esc(c.pri)}"></i>${x.due ? `${ic('calendar')}กำหนด ${ibxDay(x.due)}` : ''}<span class="sp"></span>${tag}${sz ? `<b class="bd-sz s-${esc(c.p.size)}">${sz[0]}</b>` : ''}</span>${hint}${dups}</div>`;
   }
+  // a column's head: who has how much. Cards still in the air are not counted yet, so the number goes up as they land
+  const BD_W = { S: 1, M: 2, L: 4 };
+  function bdHead(id, list) {
+    const now = id ? triLoad(id) : 0, on = list.filter((c) => !(board.air && board.air.keys.has(c.key)));
+    const add = on.filter((c) => !c.tk).length, w = on.reduce((n, c) => n + (BD_W[c.p && c.p.size] || 2), 0);
+    return { heavy: !!id && now + add >= 5, text: id ? (now ? `ค้าง ${now}${add ? ` · +${add}` : ''}` : add ? `+${add}` : 'ว่าง') : on.length || '', bar: id ? Math.min(100, (now * 2 + w) * 8) : Math.min(100, on.length * 12) };
+  }
+  /* the AI places cards: they flow out of where they were into their person's column, one after another along one stream
+     (22 Dec 2026, the boss: "ให้มันไหลเข้าไปเลยสวยๆ"). What flies = placed by the AI (p.put, not mine) into another column than
+     the board last showed, or placed since the board was last looked at (ao.bdSeen: after a pull with the board closed).
+     A copy flies in .bd-air over the board while the real card keeps its slot (.inair); redraws wait (board.later) and any
+     press, key or scroll lands everything at once. Reduced motion: no flight */
+  function bdFlights(cards) {
+    const fx = $('#ibxPullFx');
+    if (document.hidden || (fx && !fx.hidden)) return [];   // nobody sees it now: it flies when the board shows again
+    const fly = cards.filter((c) => !c.tk && c.who && c.p && c.p.put && !c.p.mine && (board.at.has(c.key) ? board.at.get(c.key) !== c.who : (c.p.at || 0) > board.seen));
+    board.at = new Map(cards.map((c) => [c.key, c.who]));
+    board.seen = Date.now();
+    try { localStorage.setItem('ao.bdSeen', String(board.seen)); } catch { /* this visit only */ }
+    return matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : fly;
+  }
+  // where every card is now, with the visible part of its column (before a redraw)
+  function bdSpots(box) {
+    const m = new Map();
+    for (const l of $$('.bd-list', box)) { const v = l.getBoundingClientRect(); for (const e of $$('.bd-card', l)) m.set(e.dataset.bdCard, { r: e.getBoundingClientRect(), v }); }
+    return m;
+  }
+  function bdFly(box, fly, cards, was) {
+    const B = box.getBoundingClientRect(), C = $('.bd-cols', box).getBoundingClientRect(), src = $('.bd-col.inbox .bd-list', box).getBoundingClientRect();
+    const saver = display.quality === 'saver', mid = (a, v, b) => Math.max(a, Math.min(b, v));
+    const list = fly.map((c, i) => {
+      const el = $(`.bd-card[data-bd-card="${CSS.escape(c.key)}"]`, box), to = el.getBoundingClientRect(), tv = el.closest('.bd-list').getBoundingClientRect();
+      const w = was.get(c.key), r = w ? w.r : { left: src.left + 10, top: src.top + i * 26 }, v = w ? w.v : src;
+      return { c, el, bg: getComputedStyle(el).backgroundColor, ag: el.closest('.bd-col').style.getPropertyValue('--ag') || '#ffc845', w: to.width, h: to.height,
+        x0: r.left - B.left, y0: mid(v.top, r.top, v.bottom - 34) - B.top, from: !!w && r.top < v.bottom - 34 && r.top > v.top - 20,
+        x1: to.left - B.left, y1: mid(tv.top, to.top, tv.bottom - 30) - B.top, seen: to.top < tv.bottom - 30 };
+    }).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    const gap = mid(26, 1500 / list.length, 95), stream = C.top - B.top + 26, air = document.createElement('div');
+    air.className = 'bd-air'; air.setAttribute('aria-hidden', 'true');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    air.appendChild(svg); box.appendChild(air);
+    const A = board.air = { keys: new Set(list.map((f) => f.c.key)), cards, timers: [] };
+    let last = 0;
+    list.forEach((f, i) => {
+      const dx = f.x1 - f.x0, dy = f.y1 - f.y0, dur = 640 + Math.min(420, Math.hypot(dx, dy) * .4), delay = 120 + i * gap;
+      // up into the shared stream, along it, then down into the column
+      const sy = (y) => y + (Math.min(stream, y) - y) * .72, P = [[f.x0, f.y0], [f.x0 + dx * .3, sy(f.y0)], [f.x0 + dx * .72, sy(f.y1)], [f.x1, f.y1]];
+      const at = (k, t) => { const u = 1 - t; return u * u * u * P[0][k] + 3 * u * u * t * P[1][k] + 3 * u * t * t * P[2][k] + t * t * t * P[3][k]; };
+      const frames = [], dash = [];
+      for (let n = 0; n <= 20; n++) {
+        const t = n / 20, e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, up = Math.sin(Math.PI * e), rot = mid(-5, (at(1, Math.min(1, e + .04)) - at(1, Math.max(0, e - .04))) / 22, 5) * Math.sign(dx || 1) * up;
+        frames.push({ transform: `translate(${at(0, e).toFixed(1)}px, ${at(1, e).toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${(1 - .14 * up).toFixed(3)})`, opacity: !f.seen && t > .8 ? (1 - t) * 5 : !f.from && t < .2 ? t * 5 : 1, offset: t });
+        dash.push({ strokeDashoffset: (.7 - 1.7 * e).toFixed(3), opacity: (.7 * up).toFixed(2), offset: t });
+      }
+      const fc = f.el.cloneNode(true);
+      f.el.classList.add('inair'); fc.removeAttribute('data-bd-card'); fc.removeAttribute('title'); fc.draggable = false; fc.classList.remove('sel', 'think');
+      fc.style.cssText = `width:${f.w}px;height:${f.h}px;background:${f.bg};z-index:${list.length - i};--ag:${f.ag}`;
+      air.appendChild(fc);
+      fc.animate(frames, { duration: dur, delay, fill: 'both' });
+      if (!saver && i < 40) {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'), ox = f.w / 2, oy = Math.min(f.h, 90) / 2;
+        p.setAttribute('d', `M${P[0][0] + ox} ${P[0][1] + oy}C${P.slice(1).map((q) => `${q[0] + ox} ${q[1] + oy}`).join(' ')}`);
+        p.setAttribute('pathLength', '1'); p.style.stroke = `color-mix(in srgb, ${f.ag} 65%, white)`;
+        svg.appendChild(p); p.animate(dash, { duration: dur * 1.5, delay, fill: 'both' });   // (slower than the card: the line fades after it has landed)
+      }
+      last = Math.max(last, delay + dur);
+      A.timers.push(setTimeout(() => { fc.remove(); bdTouch(box, f.el, f.c); }, delay + dur));
+    });
+    // the ones that stay: pushed aside in a column at once, closing the gap in "เข้าใหม่" when the last one has left
+    const left = 120 + (list.length - 1) * gap;
+    for (const [k, w] of was) {
+      const el = A.keys.has(k) ? null : $(`.bd-card[data-bd-card="${CSS.escape(k)}"]`, box);
+      if (!el) continue;
+      const r = el.getBoundingClientRect(), d = w.r.top - r.top;
+      if (Math.abs(d) > 1 && Math.abs(w.r.left - r.left) < 2) el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 480, delay: d > 0 ? left : 0, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
+    const none = $('.bd-col.inbox .bd-empty', box);
+    if (none) none.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: left + 300, fill: 'backwards' });
+    A.timers.push(setTimeout(() => bdFlyEnd(), last + 950));
+  }
+  // one card touches down: its slot becomes the card, the ring flashes once, the column's count goes up
+  function bdTouch(box, el, c) {
+    const A = board.air;
+    if (!A || !A.keys.delete(c.key)) return;
+    el.classList.remove('inair'); el.classList.add('landed');
+    const sec = el.closest('.bd-col'), h = bdHead(c.who, A.cards.filter((x) => x.who === c.who)), n = $('.bd-n', sec), b = $('.bd-load i', sec);
+    n.textContent = h.text; n.classList.toggle('warn', h.heavy); b.style.width = `${h.bar}%`; b.classList.toggle('warn', h.heavy);
+  }
+  // all done, or the boss touched something (quick): everything is where it belongs. On a press the redraw waits, so the click still finds its button
+  function bdFlyEnd(quick) {
+    const A = board.air, box = $('#ibxPlanBox');
+    if (!A) return;
+    A.timers.forEach(clearTimeout);
+    for (const c of A.cards) if (A.keys.has(c.key)) { const el = $(`.bd-card[data-bd-card="${CSS.escape(c.key)}"]`, box); if (el) bdTouch(box, el, c); }
+    board.air = null;
+    const l = $('.bd-air', box); if (l) l.remove();
+    if (board.later && !board.drag) { board.later = false; if (quick) boardSoon(400); else renderBoard(); }
+  }
   function renderBoard() {
-    if (board.drag) { board.later = true; return; }
+    if (board.drag || board.air) { board.later = true; return; }
     const box = $('#ibxPlanBox'), S = state.inbox || {}, P = S.plan || { items: {} }, auto = S.autoAssign || {};
     const team = [...state.agents.values()], cards = boardCards();
     const giveN = cards.filter((c) => !c.tk && c.who).length;
     const loose = cards.filter((c) => !c.tk && !c.who).length;   // still in "เข้าใหม่"
     const redo = cards.filter((c) => !c.tk && !(c.p && c.p.mine)).length;   // what the AI button asks about again (not what you placed)
-    const W = { S: 1, M: 2, L: 4 };
+    // the plan just came back: the server says who, then a moment later who is placed. Draw once, after both, so a card goes
+    // straight from the person it was with to the next one
+    if (board.hold === 1) return;
+    if (board.think && !P.busy && !board.hold) { board.hold = 1; setTimeout(() => { board.hold = 2; renderBoard(); board.hold = 0; }, 90); return; }
+    // Copilot is at it: the server says busy, or the button was just pressed (until the plan is newer than the press)
+    const cpRun = !!P.busy || !!(board.cpAt && Date.now() - board.cpAt < 4000 && !(P.at >= board.cpAt));
+    board.think = cpRun;
+    const fly = bdFlights(cards), was = fly.length ? bdSpots(box) : null;
+    if (fly.length) board.air = { keys: new Set(fly.map((c) => c.key)), cards, timers: [] };   // (bdHead leaves them out; bdFly fills in the rest)
     // one button per person: make the tickets of the cards placed here and start them, and start the ones made but still "รอทำ"
     const goBtn = (id, name, list) => {
       if (!id) return '';
@@ -4656,12 +4787,11 @@ function ibxLinkHTML(s, sync) {
       return `<button type="button" class="bd-go" data-bd-go="${esc(id)}"${n ? '' : ' disabled'} title="${n ? `สร้างงานจากการ์ดในคอลัมน์นี้ แล้วให้${esc(name)}เริ่มทำตามลำดับบนบอร์ด (ใช้ token ทันที)` : 'ไม่มีงานที่รอเริ่มในคอลัมน์นี้'}">${n ? `ส่งให้${esc(name)}เริ่มทำ<b>${n}</b>` : 'ไม่มีงานรอเริ่ม'}</button>`;
     };
     const col = (id, name, role, avatar, list) => {
-      const now = id ? triLoad(id) : 0, add = list.filter((c) => !c.tk).length, w = list.reduce((s, c) => s + (W[c.p && c.p.size] || 2), 0);
-      const heavy = id && now + add >= 5;
+      const h = bdHead(id, list);
       const owner = id && state.agents.get(id);
       return `<section class="bd-col${id ? '' : ' inbox'}" data-bd-col="${esc(id)}"${owner && owner.look ? ` style="--ag:${esc(owner.look.shirt)}"` : ''}>
-        <header>${avatar}<div><b>${esc(name)}</b><small>${esc(role)}</small></div><span class="bd-n${heavy ? ' warn' : ''}">${id ? (now ? `ค้าง ${now}${add ? ` · +${add}` : ''}` : add ? `+${add}` : 'ว่าง') : list.length || ''}</span></header>
-        <div class="bd-load"><i class="${heavy ? 'warn' : ''}" style="width:${id ? Math.min(100, (now * 2 + w) * 8) : Math.min(100, list.length * 12)}%"></i></div>
+        <header>${avatar}<div><b>${esc(name)}</b><small>${esc(role)}</small></div><span class="bd-n${h.heavy ? ' warn' : ''}">${h.text}</span></header>
+        <div class="bd-load"><i class="${h.heavy ? 'warn' : ''}" style="width:${h.bar}%"></i></div>
         <div class="bd-list">${list.map(bdCardHTML).join('') || `<p class="bd-empty">${id ? 'วางการ์ดที่นี่' : 'ไม่มีงานรอ'}</p>`}</div>${goBtn(id, name, list)}</section>`;
     };
     const cols = col('', 'เข้าใหม่', 'รอคุณมอบ', '<span class="bd-av inbox">+</span>', cards.filter((c) => !c.who))
@@ -4684,13 +4814,12 @@ function ibxLinkHTML(s, sync) {
         ${board.more ? `<div class="bd-pop"><label class="bd-opt"><input type="checkbox" data-bd="start"${auto.start ? ' checked' : ''}><span><b>เริ่มทำทันทีหลังสร้าง</b><small>พนักงานเริ่มทำงานเลย (ใช้ token ทันที) ปิดไว้ = งานรอในแท็บงาน</small></span></label></div>` : ''}
       </div></div>`;
     // Copilot: tell the AI something for this round, then watch its steps (the server sends busy, then the plan's time)
-    const cpRun = !!P.busy || (board.cpAt && Date.now() - board.cpAt < 4000);
     const cpDone = !cpRun && board.cpAt && P.at && P.at >= board.cpAt - 2000 && Date.now() - P.at < 120000;
     const cpStep = (st, t) => `<li class="cp-s ${st}">${st === 'ok' ? ic('check') : st === 'run' ? '<i class="cp-spin" aria-hidden="true"></i>' : '<i class="cp-dot" aria-hidden="true"></i>'}<span>${t}</span></li>`;
     const nWait = cards.filter((c) => !c.tk && !(c.p && c.p.mine)).length;
     const cpSteps = cpRun ? cpStep('ok', `อ่านงานที่รอ ${P.busy || nWait} งาน`) + cpStep('ok', `ดูงานค้างของทีม ${team.length} คน`) + cpStep('run', 'AI เลือกคนให้แต่ละงาน') + cpStep('wait', 'วางการ์ดลงคอลัมน์')
       : cpDone ? cpStep('ok', 'อ่านงานที่รอ') + cpStep('ok', `ดูงานค้างของทีม ${team.length} คน`) + cpStep('ok', 'AI เลือกคนให้แต่ละงาน') + cpStep('ok', `วางลงคอลัมน์แล้ว ${giveN} งาน`) : '';
-    const copilot = `<form class="cp" data-cp autocomplete="off"><label class="cp-l" for="bdNote">ให้ AI จัดงาน</label><div class="cp-in"><input id="bdNote" placeholder="บอก AI เพิ่มได้ เช่น งานหน้าเว็บให้บ่าว งานเร่งให้ทำก่อน" maxlength="300" value="${esc(board.note)}"><button type="submit" class="cp-go"${cpRun || !nWait ? ' disabled' : ''}>${cpRun ? 'กำลังจัด…' : `จัดลงบอร์ด${nWait ? ` ${nWait}` : ''}`}</button></div>${cpSteps ? `<ol class="cp-steps" aria-live="polite">${cpSteps}</ol>` : ''}</form>`;
+    const copilot = `<form class="cp" data-cp autocomplete="off"><label class="cp-l" for="bdNote"><span class="orb${cpRun ? ' on' : ''}" aria-hidden="true"><i></i><i></i><i></i></span>ให้ AI จัดงาน</label><div class="cp-in"><input id="bdNote" placeholder="บอก AI เพิ่มได้ เช่น งานหน้าเว็บให้บ่าว งานเร่งให้ทำก่อน" maxlength="300" value="${esc(board.note)}"><button type="submit" class="cp-go"${cpRun || !nWait ? ' disabled' : ''}>${cpRun ? 'กำลังจัด…' : `จัดลงบอร์ด${nWait ? ` ${nWait}` : ''}`}</button></div>${cpSteps ? `<ol class="cp-steps" aria-live="polite">${cpSteps}</ol>` : ''}</form>`;
     const busy = false ? `<div class="aq-busy"><span class="aq-wave" aria-hidden="true"><i></i><i></i><i></i></span>AI กำลังอ่าน ${P.busy} งาน แล้วแบ่งให้ทีม <small>ราว 20–40 วินาที</small></div>` : '';
     const err = P.error && !P.busy ? `<div class="aq-err">AI แบ่งงานไม่สำเร็จ: ${esc(P.error)}</div>` : '';
     const scroll = $('.bd-cols', box) ? $('.bd-cols', box).scrollLeft : 0;
@@ -4700,10 +4829,12 @@ function ibxLinkHTML(s, sync) {
     if (scroll) $('.bd-cols', box).scrollLeft = scroll;
     if (nf) { const i = $('#bdNote'); i.focus(); i.setSelectionRange(nf[0], nf[1]); }
     if (cn && $('#bdCardNote')) { const i = $('#bdCardNote'); i.focus(); i.setSelectionRange(cn[0], cn[1]); i.scrollTop = cn[2]; }
+    if (fly.length) bdFly(box, fly, cards, was);
   }
   // a ticket or its run changed: the board (when it is on screen) shows the new state, once per burst
   let boardTimer = 0;
-  function boardSoon() { if (!plan.on || !$('#inboxDialog').open) return; clearTimeout(boardTimer); boardTimer = setTimeout(renderBoard, 150); }
+  function boardSoon(ms) { if (!plan.on || !$('#inboxDialog').open) return; clearTimeout(boardTimer); boardTimer = setTimeout(renderBoard, ms > 0 ? ms : 150); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) boardSoon(); });
   function bdFind(cards, key) { for (const c of cards) { if (c.key === key) return c; const d = c.dups.find((y) => y.key === key); if (d) return d; } return null; }
   function bdPanelHTML(cards) {
     const c = bdFind(cards, board.open);
@@ -4766,6 +4897,7 @@ function ibxLinkHTML(s, sync) {
     if (list.length) { chime('done'); toast(list.length > 1 ? `มอบ ${list.length} งานแล้ว` : `สร้างงานแล้ว${list[0].who || list[0].ai ? ` มอบให้${agentName(list[0].who || list[0].ai)}` : ''}`); }
   }
   function boardClick(e) {
+    bdFlyEnd(true);
     const t = e.target;
     if (t.closest('[data-sys-go]')) return sysPopClick(e);   // "สลับไป …" on the note of an empty system
     if (board.more && !t.closest('.bd-split')) { board.more = false; renderBoard(); }
@@ -5300,7 +5432,9 @@ function ibxLinkHTML(s, sync) {
     return new Promise((resolve) => {
       const reqId = ++state.reqSeq;
       const timer = msg.t === 'model-list' && setTimeout(() => { state.pending.delete(reqId); resolve(null); }, 23000);
-      state.pending.set(reqId, response => { if (timer) clearTimeout(timer); resolve(response); });
+      const reply = response => { if (timer) clearTimeout(timer); resolve(response); };
+      reply.workPreview = msg.t === 'trace-get' || msg.t === 'diff-get';
+      state.pending.set(reqId, reply);
       if (!send({ ...msg, reqId })) { if (timer) clearTimeout(timer); state.pending.delete(reqId); resolve(null); }
     });
   }
@@ -7021,6 +7155,7 @@ function ibxLinkHTML(s, sync) {
     // steps that arrived live meanwhile win over the saved copy
     if (live) for (const s of live.steps) { const i = steps.findIndex((x) => x.id === s.id); if (i < 0) steps.push(s); else steps[i] = s; }
     trc.cache.set(taskId, { steps, cut: (res && res.cut) || 0, loaded: true });
+    followTask.update({ t: 'trace', taskId });
     if (trc.dlg && trc.dlg.open && trc.taskId === taskId) renderTerm();
     if (state.chatWith) renderThread();
   }
@@ -7032,7 +7167,7 @@ function ibxLinkHTML(s, sync) {
     if (trc.dlg && trc.dlg.open && trc.agentId === msg.agentId) {
       // follow the agent onto its new task while you watch it work
       const tk = state.tasks.get(trc.taskId);
-      if (trc.taskId !== msg.taskId && (!tk || tk.status !== 'running')) { trc.taskId = msg.taskId; if (!t.loaded) loadTrace(msg.taskId); }
+      if ($('#followStage').hidden && trc.taskId !== msg.taskId && (!tk || tk.status !== 'running')) { trc.taskId = msg.taskId; if (!t.loaded) loadTrace(msg.taskId); }
       if (trc.taskId === msg.taskId) renderTerm(true);
     }
     if (trc.open.has(msg.step.id) && state.chatWith === msg.agentId) renderThread();
@@ -8730,6 +8865,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   const replay = { on: false, playing: false, t0: 0, t1: 0, t: 0, lastT: 0, last: 0, raf: 0, sig: {}, mSig: '', seeking: false };
   const strHash = (str) => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); };
   function startReplay() {
+    followTask.close();
     const t0 = dayKey(Date.now());
     const marks = [...[...state.tasks.values()].map((t) => t.startedAt), ...[...state.meetings.values()].map((m) => m.createdAt), ...state.feed.map((x) => x.ts)].filter((ts) => ts && ts >= t0);
     if (!marks.length) { toast('วันนี้ยังไม่มีอะไรให้ย้อนดู'); return; }
@@ -8980,7 +9116,13 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   }
   sform.quality.addEventListener('change', () => { $('#qualityNote').textContent = QUALITY_NOTE[sform.quality.value]; });
 
+  const followTask = window.mountFollowTask({
+    state, Office, replay, trc, pulses, esc, ic, av, clock, agentName, actSay, nxVerb, nxText, ACT_TEXT, STATUS, waitsForYou,
+    loadTrace, traceWhat, requestDir, deskFiles, deskHunk, openDiff, openReview, openTerm, openChat,
+    closeChat, toggleSide, placePermits, renderPermits, toast,
+  });
   Office.mount($('#office'), {
+    onWorkHours: followTask.hoursChanged,
     quality: display.quality,
     onSelect: (id) => { state.selected = id; Office.select(id); },
     onTalk: (id) => openChat(id, 'office'),
@@ -12666,6 +12808,8 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   /* ================= command palette (Ctrl+K) ================= */
 
   const cmd = { shown: [], sel: 0 };
+  // the tile colour behind a row's icon, by command or by group (the same colours as the dock)
+  const CMD_TC = { 'งานใหม่': 'gold', 'เรียกประชุม': '#2f8f83', 'ถาดงานรอตรวจ': '#7b62d6', 'กล่องงานเข้า': '#7b62d6', 'คู่มือโปรเจกต์': '#3f7fd0', 'แก้โค้ด': '#3f7fd0', 'ศูนย์กลางระบบ': '#c4569b', 'ร้าน plugin': '#d07a3a', 'จัดห้อง': '#9a6b3f', 'ห้อง': '#2f8f83', 'งาน': '#3f7fd0', 'โปรเจกต์': '#d07a3a' };
   const CMD_GROUPS = ['พนักงาน', 'คำสั่ง', 'ห้อง', 'งาน', 'โปรเจกต์'];
   function cmdItems(all) {
     const L = [];
@@ -12708,6 +12852,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     add('คำสั่ง', ic('flask'), 'ผลเทสต์', 'ดูผลล่าสุดหรือรันใหม่', () => openCI(), 'ci test');
     add('คำสั่ง', ic('calendar'), 'ปฏิทินเต็ม', 'Outlook วัน/สัปดาห์/เดือน', () => openCalendarView(), 'calendar');
     add('คำสั่ง', ic('rewind'), 'ย้อนดูวันนี้', 'เล่นสิ่งที่เกิดขึ้นวันนี้ใหม่', () => startReplay(), 'replay');
+    add('คำสั่ง', ic('target'), 'Follow Task', 'ตามไปที่โต๊ะ', () => followTask.toggle(), 'follow task ติดตามงาน จอ ไทม์ไลน์');
     add('คำสั่ง', ic('list'), 'Log work', 'งานที่พนักงานลงไว้ทุกวัน และข้อความสำหรับ /log-work', () => openWorklog(), 'log work timesheet ลงชั่วโมง');
     add('คำสั่ง', ic('inbox'), 'กล่องงานเข้า', 'งาน To-Do ที่ดึงมาจากเว็บงาน เลือกสร้างเป็นงานในระบบ', () => openInbox(), 'inbox sync import to-do todo ดึงงาน งานเข้า นำเข้า');
     add('คำสั่ง', ic('sun'), 'Standup', 'หัวหน้าทีมสรุปงานที่เสร็จ ค้าง และรอคุณ', () => { endStandup(); startStandup(true); }, 'standup summary สรุป');
@@ -12745,7 +12890,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     let html = '', group = '';
     cmd.shown.forEach((it, i) => {
       if (it.group !== group) { group = it.group; html += `<li class="cmdk-g">${esc(group)}</li>`; }
-      html += `<li class="cmdk-it" role="option" data-i="${i}" aria-selected="${i === 0}"><span class="ck-i">${it.icon}</span><span class="ck-l">${esc(it.label)}</span>${it.sub ? `<span class="ck-s">${esc(it.sub)}</span>` : ''}</li>`;
+      html += `<li class="cmdk-it" role="option" data-i="${i}" aria-selected="${i === 0}"><span class="ck-i${it.icon.includes('<img') ? '' : ` tile${CMD_TC[it.group === 'คำสั่ง' ? it.label : it.group] === 'gold' ? ' y' : ''}`}" style="--tc:${CMD_TC[it.group === 'คำสั่ง' ? it.label : it.group] || '#5f7398'}">${it.icon}</span><span class="ck-l">${esc(it.label)}</span>${it.sub ? `<span class="ck-s">${esc(it.sub)}</span>` : ''}</li>`;
     });
     ul.innerHTML = html;
   }
@@ -13090,6 +13235,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     if (navigator.vibrate) navigator.vibrate(120);
   }
   async function showLock(reason) {
+    followTask.close();
     const el = lockEl();
     const was = lk.on;
     lk.on = true;

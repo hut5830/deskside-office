@@ -66,7 +66,7 @@
         <span class="p-txt"><span class="p-lbl">โปรเจกต์</span><span class="p-name" id="projectName">โปรเจกต์</span><span class="p-path" id="projectPath"></span></span>
         <svg class="p-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="cmd-btn" id="cmdBtn" type="button" title="ค้นหาและสั่งการ (Ctrl+K)" aria-label="ค้นหาและสั่งการ"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cb-t">ค้นหาพนักงาน งาน ห้อง หรือคำสั่ง…</span><kbd>Ctrl K</kbd></button>
+      <button class="cmd-btn" id="cmdBtn" type="button" title="ค้นหาและสั่งการ (Ctrl+K)" aria-label="ค้นหาและสั่งการ"><span class="orb" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cb-t">ค้นหาพนักงาน งาน ห้อง หรือคำสั่ง…</span><kbd>Ctrl K</kbd></button>
       <div class="top-right">
         <button class="btn upd-btn" id="updBtn" type="button" hidden></button>
         <button class="btn" id="installBtn" type="button" hidden>ติดตั้งแอป</button>
@@ -95,6 +95,25 @@
         <span class="fps" id="fpsChip" hidden></span>
       </div>
       <div class="permits" id="permits" hidden aria-live="assertive"></div>
+      <section id="followPicker" class="ft-panel" hidden></section>
+      <div id="followStage" hidden>
+        <div id="followHome" hidden>
+          <div class="ft-room-wrap"></div>
+          <div class="ft-home-label stat-chip"></div>
+          <div class="ft-home-clock stat-chip"></div>
+          <div class="ft-home-info stat-chip"></div>
+        </div>
+        <button type="button" class="ft-back stat-chip" data-ft="exit">← ทั้งออฟฟิศ</button>
+        <button type="button" class="ft-expand stat-chip" data-ft="screen" aria-expanded="false" aria-controls="followScreen">ขยายจอ</button>
+        <div id="followHandoff" class="stat-chip" role="status" hidden></div>
+        <section id="followScreen" class="ft-panel" hidden></section>
+        <aside id="followRail" aria-label="Follow Task">
+          <div class="ft-head"></div>
+          <div class="ft-scroll"><div class="ft-history"></div></div>
+          <div class="ft-permits"><button class="btn small ghost" id="ftOther" type="button" aria-expanded="false" hidden>คำขอจากงานอื่น</button></div>
+          <div class="ft-foot"></div>
+        </aside>
+      </div>
       <nav class="dock" id="zoneTabs" aria-label="เมนูลัด"></nav>
       <div class="dock-rooms" id="dockRooms" hidden></div>
       <nav class="ws-rail" id="wsRail" aria-label="ที่ทำงาน: โปรเจกต์และโฟลเดอร์อื่น"></nav>
@@ -157,6 +176,7 @@
             <div class="chat-tools">
               <button type="button" id="chatWalk">เดินไปหา</button>
               <button type="button" id="chatDiff">ดูที่แก้</button>
+              <button type="button" id="chatFollow" hidden>Follow Task</button>
               <button type="button" id="chatEditor">VS Code</button>
               <button type="button" id="chatGuide" title="CLAUDE.md ที่ทุกคนอ่านก่อนเริ่มงาน">คู่มือโปรเจกต์</button>
               <button type="button" id="chatCompact" title="ให้สรุปสิ่งที่ต้องจำ แล้วเริ่มบทสนทนาใหม่พร้อมบันทึกนั้น">สรุปแล้วเริ่มใหม่</button>
@@ -1337,12 +1357,14 @@
   <div class="toasts" id="toasts" aria-live="assertive" popover="manual"></div>
 
   <dialog class="cmdk" id="cmdDialog" aria-label="ค้นหาและสั่งการ">
-    <div class="cmdk-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="cmdInput" type="text" placeholder="ค้นหาคน ห้อง งาน หรือคำสั่ง…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <div class="cmdk-in"><span class="orb" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="cmdInput" type="text" placeholder="ค้นหาคน ห้อง งาน หรือคำสั่ง…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
     <ul class="cmdk-list" id="cmdList" role="listbox"></ul>
     <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> เลือก</span><span><kbd>Enter</kbd> ทำเลย</span><span><kbd>Ctrl</kbd><kbd>K</kbd> เปิดได้ทุกที่</span></div>
   </dialog>
   <div class="splash" id="splash"><div class="spl-box"><svg class="spl-scene" xmlns="http://www.w3.org/2000/svg" viewBox="320 66 260 232" aria-hidden="true"><defs><linearGradient id="spl-oak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ddb87c"/><stop offset="1" stop-color="#bf965a"/></linearGradient><radialGradient id="spl-scr" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#7fe3d8" stop-opacity=".35"/><stop offset="1" stop-color="#7fe3d8" stop-opacity="0"/></radialGradient></defs><ellipse cx="445" cy="282" rx="120" ry="12" fill="rgba(0,0,0,.28)"/><g fill="#1b2340"><rect x="333" y="160" width="6" height="64"/><rect x="487" y="240" width="6" height="40"/><rect x="556" y="205" width="6" height="56"/></g><polygon points="400,120 560,200 490,235 330,155" fill="url(#spl-oak)"/><polygon points="330,155 490,235 490,246 330,166" fill="#a9844c"/><polygon points="490,235 560,200 560,211 490,246" fill="#8f6f3f"/><ellipse class="spl-glow" cx="468" cy="150" rx="90" ry="60" fill="url(#spl-scr)"/><polygon points="458,174 472,181 472,193 458,186" fill="#2b3150"/><polygon points="440,186 492,212 480,218 428,192" fill="#2b3150"/><polygon points="404,150 526,211 526,137 404,76" fill="#141a30" stroke="#3a4670" stroke-width="2"/><polygon points="410,149 520,204 520,140 410,85" fill="#0b1226"/><g transform="matrix(1,0.5,0,1,410,85)"><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 0s)" x="8" y="8" width="44" height="4" rx="2" fill="#ffc845"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 0.5s)" x="14" y="17" width="70" height="4" rx="2" fill="#7fe3d8"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 1s)" x="14" y="26" width="56" height="4" rx="2" fill="#e88aa6"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 1.5s)" x="20" y="35" width="62" height="4" rx="2" fill="#7fe3d8"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 2s)" x="14" y="44" width="38" height="4" rx="2" fill="#b9c3e0"/><rect class="spl-line" style="animation-delay: calc(var(--spl-t, 0s) + 2.5s)" x="8" y="53" width="24" height="4" rx="2" fill="#ffc845"/><rect class="spl-cur" x="36" y="52" width="3" height="6" fill="#eef2fb"/></g><polygon points="372,176 432,206 418,213 358,183" fill="#e6e0d2"/><polygon points="358,183 418,213 418,216 358,186" fill="#b8b1a2"/><g stroke="#cfc8b8" stroke-width="1" opacity=".7"><path d="M376 182l48 24M370 186l48 24M366 190l40 20"/></g><ellipse cx="448" cy="222" rx="9" ry="5" fill="#e6e0d2"/><path d="M512 214v12a10 5 0 0 0 20 0v-12z" fill="#f4ecdc"/><ellipse cx="522" cy="214" rx="10" ry="5" fill="#6b4226"/><path d="M532 217a5 5 0 0 1 0 8" fill="none" stroke="#f4ecdc" stroke-width="2.5"/><path class="spl-steam" style="animation-delay: calc(var(--spl-st, 0s) + 0s)" d="M518 206c-3-4 3-6 0-10" fill="none" stroke="#dfe6f5" stroke-width="2" stroke-linecap="round"/><path class="spl-steam" style="animation-delay: calc(var(--spl-st, 0s) + 1.2s)" d="M526 206c-3-4 3-6 0-10" fill="none" stroke="#dfe6f5" stroke-width="2" stroke-linecap="round"/><text class="spl-float" style="animation-delay: calc(var(--spl-fl, 0s) + 0s)" x="540" y="104" fill="#ffc845" font-family="Consolas, monospace" font-size="16" font-weight="700">&lt;/&gt;</text><text class="spl-float" style="animation-delay: calc(var(--spl-fl, 0s) + 1.5s)" x="372" y="96" fill="#7fe3d8" font-family="Consolas, monospace" font-size="13" font-weight="700">{ }</text></svg><div class="spl-title">Deskside Office</div><div class="spl-load" aria-label="Loading">LOADING<b style="animation-delay: calc(var(--spl-dot, 0s) + 0s)"></b><b style="animation-delay: calc(var(--spl-dot, 0s) + 0.2s)"></b><b style="animation-delay: calc(var(--spl-dot, 0s) + 0.4s)"></b></div><div class="spl-say"><span style="animation-delay: calc(var(--spl-say, 0s) + 0s)">Opening the editor</span><span style="animation-delay: calc(var(--spl-say, 0s) + 2s)">Reading the project</span><span style="animation-delay: calc(var(--spl-say, 0s) + 4s)">Ready to work</span></div><p class="spl-msg" id="splMsg"></p></div></div>
   <script src="office.js"></script>
+  <script src="follow-home.js"></script>
+  <script src="follow.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

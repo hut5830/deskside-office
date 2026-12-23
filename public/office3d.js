@@ -668,6 +668,12 @@ export function createView3D(O, K) {
     const fov = lerp(ISO_FOV, lerp(DOWN.fov, 9, overview), t), yaw = ISO_YAW + user.yaw * t;
     let elev = lerp(ISO_ELEV, user.elev + (ISO_ELEV - DOWN.elev) * overview, t), d = H / (s2 * UPX) / (2 * Math.tan(rad(fov) / 2));   // keeps the 2.5D framing at that point
     let cx = tx, cy = ty, cz = 0;
+    const desk = O.taskCam;
+    if (desk?.aim) {
+      const { x, y, z, k } = desk.aim;
+      return { W, H, tx: lerp(tx, x, k), ty: lerp(ty, y, k), tz: z * k, fov, elev, yaw, d,
+        offsetX: desk.right * O.dpr * k / 2, offsetY: desk.bottom * O.dpr * k / 2 };
+    }
     const f = ease(follow) * t, p = O.player;
     if (f > 0 && p) {   // walking: look at you from lower and closer
       cx = lerp(tx, p.x, f); cy = lerp(ty, p.y, f); cz = (K.elAt(p.x, p.y) + 0.8) * f;
@@ -682,6 +688,8 @@ export function createView3D(O, K) {
     camera.up.set(0, 1, 0);
     camera.lookAt(c.tx, ty0, c.ty);
     camera.fov = c.fov; camera.aspect = c.W / c.H;
+    if (c.offsetX || c.offsetY) camera.setViewOffset(c.W, c.H, c.offsetX, c.offsetY, c.W, c.H);
+    else if (camera.view?.enabled) camera.clearViewOffset();
     camera.near = Math.max(0.05, c.d - 160); camera.far = c.d + 260;
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     cam.yaw = c.yaw;
@@ -750,7 +758,7 @@ export function createView3D(O, K) {
     chunk(i, n);
     for (const [id, d] of dyns) if (d.seen !== frameNo) { dropDyn(d); dyns.delete(id); dirty = true; }
     built.pages.forEach((po, p) => { for (let j = used[p]; j < po.pool.length; j++) po.pool[j].visible = false; });
-    const sig = `${c.W},${c.H},${c.tx.toFixed(4)},${c.ty.toFixed(4)},${c.d.toFixed(4)},${c.fov.toFixed(3)},${c.elev.toFixed(3)},${c.yaw.toFixed(3)},${order}`;
+    const sig = `${c.W},${c.H},${c.tx.toFixed(4)},${c.ty.toFixed(4)},${c.tz},${c.offsetX},${c.offsetY},${c.d.toFixed(4)},${c.fov.toFixed(3)},${c.elev.toFixed(3)},${c.yaw.toFixed(3)},${order}`;
     if (sig !== lastSig) { lastSig = sig; dirty = true; pickCache = null; }
     if (dirty || frameNo < 3) { pickCache = null; renderer.render(scene, camera); }
   }

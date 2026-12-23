@@ -21,7 +21,7 @@ const os = require('os');
 const { spawn, spawnSync, execFile } = require('child_process');
 const { WebSocketServer } = require('ws');
 const { fetchCalendar } = require('./lib/calendar');
-const { changeFromTool, cleanHunks, preview: changePreview, revertChanges } = require('./lib/changes');
+const { changeFromTool, cleanHunks, preview: changePreview, revertChanges, explains: editsExplain } = require('./lib/changes');
 const { buildBrain, searchCode, impactOf } = require('./lib/brain');
 const { gitStatus, gitStage, gitBase, gitBrief, gitStagedDiff, gitCommit, gitSnap, gitRunDiff, gitRunChanges } = require('./lib/git');
 const { createServers, suggestAll: suggestRun } = require('./lib/servers');
@@ -1612,6 +1612,7 @@ function enqueue(agentId, text, from = 'user', depth = 0, opts = {}) {
     // why this run exists: the boss answered its questions / sent it back / a teammate asked for fixes
     answer: opts.answer || undefined, rework: opts.rework || undefined, peerFix: opts.peerFix || undefined, splitRevise: opts.splitRevise || undefined,
     guestOf: opts.guestOf || undefined,   // a teammate invited into this agent's chat: the reply shows there too
+    parentTaskId: opts.parentTaskId || undefined, // follow an explicit hand-off, even across chat threads
     sent: opts.sent || undefined,         // ...or handed something by that agent ([[SEND @id: ...]])
     topic: opts.topic || undefined,       // a guest's run belongs to the owner's topic (same LOG name, same review card)
     solo: opts.solo || undefined,         // asked as "@owner": the guests stay out of this one
@@ -2318,9 +2319,10 @@ function activityOf(name) {
 
 function startTask(agent, task) {
   const r = ensureRt(agent.id);
-  // what git shows before the run: an AI other than Claude that may write (its edits are recorded from git when it ends,
-  // gitRecord), or someone invited to this chat (told what the run changed, inviteGuests)
-  if (gitWrites(agent, task) || (task.mode === 'chat' && !task.guestOf && (r.guests || []).length)) { gitBefore.set(task.id, gitSnap(task.ws || projectDir(), gitWrites(agent, task)).catch(() => null)); for (const k of gitBefore.keys()) { if (gitBefore.size <= 20) break; gitBefore.delete(k); } }
+  // what git shows before the run: one that may write (edits the office does not see being made are recorded from git when it
+  // ends, gitRecord), or someone invited to this chat (told what the run changed, inviteGuests)
+  if (gitWrites(agent, task) || (task.mode === 'chat' && !task.guestOf && (r.guests || []).length)) { gitBefore.set(task.id, gitSnap(task.ws || projectDir(), gitWrites(agent, task)).catch(() => null)); for (const k of gitBefore.keys()) { if (gitBefore.size <= 20) break; gitBefore.delete(k); gitMore.delete(k); } }
+  if (gitWrites(agent, task) && !task.ws) gitMore.set(task.id, extraRoots().map((dir) => ({ dir, snap: gitSnap(dir, true).catch(() => null) })));
   task.provider = agent.provider;
   task.status = 'running';
   task.startedAt = now();
@@ -2440,6 +2442,7 @@ function handleEvent(agent, task, j) {
         stepLog({ kind: 'text', text: clean });
       } else if (c.type === 'tool_use') {
         traceStart(agent, task, c, !!j.parent_tool_use_id);
+        cmdStart(task, c);
         if (c.name === 'ExitPlanMode') {
           if (c.input && c.input.plan) task.planText = clip(String(c.input.plan), 6000);
           task.planToolId = c.id;
@@ -2474,7 +2477,7 @@ function handleEvent(agent, task, j) {
     }
   } else if (j.type === 'user' && j.message && Array.isArray(j.message.content)) {
     const results = j.message.content.filter((c) => c.type === 'tool_result');
-    for (const c of results) traceEnd(agent, c, results.length === 1 ? j.tool_use_result : null);
+    for (const c of results) { traceEnd(agent, c, results.length === 1 ? j.tool_use_result : null); cmdEnd(task, c.tool_use_id); }
     for (const c of results) {
       const pend = pendingEdits.get(c.tool_use_id);
       if (!pend) continue;
@@ -2727,7 +2730,7 @@ function sendOn(agent, task, raw, reply) {
   for (const s of sends) {
     if (s.to && s.to.id === agent.id) continue;
     if (!s.to || !s.text) { addLog(agent.id, { kind: 'warn', text: `ส่งให้ @${s.key} ไม่ได้ (ไม่มีในทีม)` }); continue; }
-    const t = enqueue(s.to.id, s.text, agent.id, task.depth + 1, { mode: 'chat', guestOf: agent.id, sent: true, note, topic });
+    const t = enqueue(s.to.id, s.text, agent.id, task.depth + 1, { mode: 'chat', guestOf: agent.id, parentTaskId: task.id, sent: true, note, topic });
     if (!t) continue;
     addLog(agent.id, { kind: 'delegate', to: s.to.id, toName: s.to.name, text: clip(s.text, 300) });
     broadcast({ t: 'visit', from: agent.id, to: s.to.id, reason: 'delegate' });
@@ -2775,21 +2778,60 @@ function guestBrief(hostId, guestId) {
 }
 // git as it was when a run began (startTask): Promise of gitSnap, taken by gitRecord / inviteGuests
 const gitBefore = new Map();
-/* the edits of an AI other than Claude (user 22 Dec 2026: diff, Undo, "where it came from", the QA review, Log work and the
-   tests after edits all read the office's record of edits, which only Claude's edit calls filled): a run that may write
-   (Codex / Ollama with write on, not a read-only kind of run) is compared with git as it was when it began, and each file
-   it changed is recorded like an edit call (tool 'git'). Another run going on in the same folder meanwhile: the files it
-   recorded are left out; two AIs other than Claude in one folder at once cannot be told apart */
-const gitWrites = (agent, task) => ai.external(agent) && ai.canWrite(agent) && !forceMock && !['update', 'plan', 'compact', 'peer'].includes(task.mode) && !task.call;
+// the same for the project's extra folders (addDirs) outside it: task id → [{ dir, snap }]
+const gitMore = new Map();
+const extraRoots = () => extraDirs().filter((d) => { const r = path.relative(projectDir(), d); return r && (r.startsWith('..') || path.isAbsolute(r)); });
+/* the edits the office does not see being made (user 22 Dec 2026: diff, Undo, "where it came from", the QA review, Log work and
+   the tests after edits all read the office's record of edits, which only Claude's edit calls filled): a run that may write is
+   compared with git as it was when it began, and each file it changed is recorded like an edit call (tool 'git').
+   - another AI than Claude (Codex / Ollama with write on): every file that changed
+   - Claude (user 23 Dec 2026: a script run in Bash changed the code, and the diff showed only the one file it used Edit on): files
+     written while one of its commands ran (cmdRuns), and files it edited whose edit calls do not account for all that changed
+   Another run going on in the same folder meanwhile: the files it recorded are left out; two AIs other than Claude in one
+   folder at once cannot be told apart */
+const gitWrites = (agent, task) => (ai.external(agent) ? ai.canWrite(agent) : !ENV.mock) && !forceMock && !['update', 'plan', 'compact', 'peer'].includes(task.mode) && !task.call;
+// when each command of a Claude run ran: task id → [{ id, from, to }] (to = 0: still going, or left in the background)
+const cmdRuns = new Map();
+const NO_WRITE = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'WebFetch', 'WebSearch', 'ToolSearch', 'Skill', 'TodoWrite', 'ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion',
+  'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
+const mayWrite = (name) => !NO_WRITE.has(name) && !EDIT_TOOLS.has(name) && !/^mcp__office__/.test(name);
+function cmdStart(task, c) {
+  if (!c.id || !mayWrite(String(c.name || ''))) return;
+  if (!cmdRuns.has(task.id)) cmdRuns.set(task.id, []);
+  cmdRuns.get(task.id).push({ id: c.id, from: now(), to: 0, open: !!(c.input && c.input.run_in_background) || c.name === 'Task' || c.name === 'Agent' });
+}
+function cmdEnd(task, id) {
+  const w = (cmdRuns.get(task.id) || []).find((x) => x.id === id);
+  if (w && !w.open) w.to = now();
+}
+// (a little slack each way: the event reaches the office just after the command began or ended)
+const inCmd = (runs, st) => [st.mtimeMs, st.ctimeMs].some((t) => runs.some((w) => t >= w.from - 3000 && (!w.to || t <= w.to + 1500)));
 async function gitRecord(agent, task) {
+  const runs = cmdRuns.get(task.id) || [], claude = !ai.external(agent);
+  const more = gitMore.get(task.id) || [];
+  cmdRuns.delete(task.id);
+  gitMore.delete(task.id);
   if (!gitWrites(agent, task) || !gitBefore.has(task.id)) return;
   const before = await gitBefore.get(task.id);
   if (!(ensureRt(agent.id).guests || []).length) gitBefore.delete(task.id);   // (with guests, inviteGuests takes it)
-  if (!before) return;
-  const since = task.startedAt || 0;
-  const others = new Set(changesets.concat(allWsSets()).filter((c) => c.taskId !== task.id).flatMap((c) => c.items.filter((it) => (it.ts || 0) >= since).map((it) => path.resolve(it.file).toLowerCase())));
-  const list = await gitRunChanges(task.ws || projectDir(), before, (abs) => others.has(path.resolve(abs).toLowerCase()));
+  if (claude && !runs.length) return;
+  const since = task.startedAt || 0, key = (f) => path.resolve(f).toLowerCase();
+  const others = new Set(changesets.concat(allWsSets()).filter((c) => c.taskId !== task.id).flatMap((c) => c.items.filter((it) => (it.ts || 0) >= since).map((it) => key(it.file))));
+  const mine = (abs) => { const cs = findSet(task.id); return cs ? cs.items.filter((it) => key(it.file) === key(abs)) : []; };
+  const opts = {
+    since,
+    skip: (abs, st) => others.has(key(abs)) || (claude && !!st && !inCmd(runs, st) && !mine(abs).length),
+    known: (abs, was, text) => { const own = mine(abs); return !!own.length && editsExplain(own, was, text); },
+  };
+  const list = [], seen = new Set();
+  for (const { dir, snap } of [{ dir: task.ws || projectDir(), snap: before }, ...more]) {
+    const was = await snap;
+    for (const ch of was ? await gitRunChanges(dir, was, opts) : []) if (!seen.has(key(ch.file))) { seen.add(key(ch.file)); list.push(ch); }
+  }
   for (const ch of list) {
+    // edited both ways: one entry with all that changed takes the place of its edit calls, so nothing is counted twice and undo is exact
+    const own = mine(ch.file);
+    if (own.length) { const cs = findSet(task.id); cs.items = cs.items.filter((it) => !own.includes(it)); }
     const { hunks, truncated } = cleanHunks(ch.hunks);
     recordChange(agent, task, { ...ch, hunks, truncated });
   }
@@ -2819,7 +2861,7 @@ async function inviteGuests(host, task, reply) {
     files.length ? `ไฟล์ที่ ${host.name} แก้: ${files.join(', ')}\n${how}${diff}` : `${host.name} ไม่ได้แก้ไฟล์${!before && !cs && ai.external(host) ? ' (หรือแก้แต่ออฟฟิศไม่เห็น: ไม่มี git ในโฟลเดอร์นี้)' : ''}`,
     `ช่วยในส่วนของคุณตามตำแหน่ง (เช่น ตรวจ ทดสอบ รันเทสต์ หรือให้ความเห็น) ถ้ามีจุดที่ ${host.name} ต้องแก้ ให้บอกเป็นข้อๆ ชัดๆ ถ้าไม่มีปัญหาให้บอกสั้นๆ ว่าผ่าน`].join('\n');
   const lg = parseLog(task.result), topic = lg ? topicTitle(lg.title) : '';
-  for (const g of guests) enqueue(g.id, `ช่วยดูที่ ${host.name} เพิ่งทำในแชท`, host.id, 0, { mode: 'chat', guestOf: host.id, note, topic });
+  for (const g of guests) enqueue(g.id, `ช่วยดูที่ ${host.name} เพิ่งทำในแชท`, host.id, 0, { mode: 'chat', guestOf: host.id, parentTaskId: task.id, note, topic });
 }
 
 function stopAgent(agentId) {
@@ -9009,7 +9051,7 @@ wss.on('connection', (ws, req) => {
 /* ---------------- self-update: restart when the server code changes and nobody is working ---------------- */
 // the app often runs for days in the background, so new server code never loaded until a quit-and-reopen
 const CODE_FILES = ['server.js', ...fs.readdirSync(path.join(__dirname, 'lib')).filter((f) => f.endsWith('.js')).map((f) => path.join('lib', f))];
-const PAGE_FILES = ['index.html', 'i18n.js', 'app.js', 'office.js', 'office3d.js', 'style.css'];
+const PAGE_FILES = ['index.html', 'i18n.js', 'app.js', 'follow.js', 'follow-home.js', 'office.js', 'office3d.js', 'style.css'];
 const stamp = (dir, files) => files.map((f) => { try { return fs.statSync(path.join(dir, f)).mtimeMs; } catch { return 0; } }).join(',');
 const codeStamp = () => stamp(__dirname, CODE_FILES);
 const pageStamp = () => stamp(path.join(__dirname, 'public'), PAGE_FILES);
