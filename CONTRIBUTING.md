@@ -46,8 +46,8 @@ extension/           Chrome extension (MV3) for the task inbox
 windows/             Windows launcher, tray icon, shortcuts
 installer/           Windows installer (Inno Setup) and its build script
 docs/                developer notes, one file per area (in Thai); docs/manual.md is the full user guide
-CLAUDE.md            what an AI needs to know to work on this repo (in Thai)
-AGENTS.md            where any other AI starts: first steps, hard rules, how to test (in Thai)
+CLAUDE.md            what an AI needs to know to work on this repo
+AGENTS.md            where any other AI starts: first steps, hard rules, how to test
 ```
 
 Settings live in `office.config.json` (created from `office.config.example.json` on first run) and state in `data/`.

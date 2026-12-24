@@ -1,5 +1,5 @@
 # Deskside Office
 
-อ่าน `AGENTS.md` ก่อนเริ่มงาน (กฎและวิธีเริ่มสำหรับ AI ทุกตัว) แล้วอ่าน `CLAUDE.md` ซึ่งเป็นความรู้เต็มของโปรเจกต์
+Read `AGENTS.md` before you start (the rules and first steps for every AI), then `CLAUDE.md`, the project's full knowledge.
 
 @./AGENTS.md

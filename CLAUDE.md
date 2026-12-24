@@ -1,157 +1,158 @@
-# Deskside Office: ความรู้สำหรับ Claude (อ่านก่อนเริ่มงาน)
+# Deskside Office: what Claude needs to know (read before you start)
 
-ไฟล์นี้สรุปทุกอย่างที่ต้องรู้เพื่อทำงานต่อได้ทันทีโดยไม่ต้องมีแชทเก่า
-อัปเดตล่าสุด: 24 ธ.ค. 2026 (เวอร์ชัน 0.4.0, เพิ่ม `AGENTS.md` สำหรับ AI ตัวอื่น, ขนาดไฟล์จริง, ลูกแก้วผู้ช่วยกลาง Dock, Live ในแชทรวมกับ Live Preview)
-AI ตัวอื่น (Codex, Gemini, Cursor ฯลฯ) เริ่มที่ `AGENTS.md` ซึ่งย่อกฎจากไฟล์นี้ แก้กฎในข้อ 2, 5 หรือ 6 เมื่อไรให้แก้ที่นั่นให้ตรงกัน
+This file holds everything needed to carry on with the work right away, without the old chats.
+Last updated: 24 Dec 2026 (version 0.4.0, added `AGENTS.md` for other AIs, real file sizes, the assistant's ball in the middle of the Dock, Live in the chat merged with Live Preview)
+Other AIs (Codex, Gemini, Cursor and so on) start at `AGENTS.md`, a short version of the rules here. When you change a rule in section 2, 5 or 6, change it there too so the two agree.
+This file, `AGENTS.md` and `GEMINI.md` are in English. The notes in `docs/` are in Thai. Button and menu names are quoted in Thai, as they appear in the app.
 
-## 1. โปรเจกต์นี้คืออะไร
+## 1. What this project is
 
-เว็บแอปที่รันในเครื่อง (Node.js + WebSocket) ซึ่งทำให้ Claude Code agent กลายเป็นตัวละครในออฟฟิศแบบ isometric 2.5D
-ผู้ใช้มีตัวละครของตัวเอง (ชื่อเริ่มต้น "หัวหน้า") เดินไปหาพนักงานเพื่อสั่งงานและคุย
-พนักงานแต่ละคนรัน `claude -p` เบื้องหลัง (หรือ Codex / Gemini CLI / Ollama / Chat Completions API ตามที่เลือกต่อคน ดู `docs/providers.md`) และแก้ไฟล์ในโฟลเดอร์โปรเจกต์บนเครื่องจริง
+A web app that runs on the user's own computer (Node.js + WebSocket) and turns Claude Code agents into characters in an isometric 2.5D office.
+The user has a character of their own (default name "หัวหน้า", the boss) and walks up to teammates to hand out work and talk.
+Each teammate runs `claude -p` in the background (or Codex / Gemini CLI / Ollama / a Chat Completions API, chosen per person, see `docs/providers.md`) and edits files in the real project folder on this machine.
 
-**ผู้ใช้หลัก**: developer ใช้ Windows และ Chrome ในการสื่อสารใช้ภาษาไทย
-- UI ทั้งหมดเป็นภาษาไทย ศัพท์เทคนิคใช้อังกฤษได้
-- ตอบผู้ใช้เป็นภาษาไทย กระชับ เป็นกันเอง
-- รายงานผลตามจริงเสมอ: อะไรทดสอบแล้ว อะไรยังไม่ได้ทดสอบ (เช่น ยังไม่เคยทดสอบบน Windows จริงหรือกับ Tailscale จริง)
+**Main user**: a developer on Windows and Chrome who communicates in Thai
+- The whole UI is in Thai. Technical terms can stay in English.
+- Answer the user in Thai, short and friendly.
+- Always report what really happened: what was tested and what was not (for example, never tested on real Windows or with real Tailscale).
 
-## 2. วิธีรันและทดสอบ
+## 2. Running and testing
 
 ```bash
 npm install
 npm start                 # http://localhost:4173
-npm run mock              # โหมดจำลอง ไม่เรียก Claude Code จริง (ใช้ทดสอบ UI)
-./deskside-office.sh         # bash launcher: เปิด Chrome --app (Git Bash/macOS/Linux) มี --mock --no-window stop
+npm run mock              # mock mode, never calls the real Claude Code (for testing the UI)
+./deskside-office.sh         # bash launcher: opens Chrome --app (Git Bash/macOS/Linux), takes --mock --no-window stop
 ```
 
-- **Windows**: `windows/install-shortcut.cmd` สร้างไอคอน, `Deskside Office.cmd` ดับเบิลคลิกเปิด, `windows/stop-background.cmd` ปิดงานเบื้องหลัง (รายละเอียดและข้อควรระวัง: `docs/windows.md`)
-- **ต้องใช้ Node 22 ขึ้นไป** เพราะ node-ical ต้องการ
-- **ตัวแปรระบบ**: `PORT` (4173), `HOST` (127.0.0.1), `REMOTE_PORT` (PORT+100), `OFFICE_CONFIG`, `OFFICE_DATA`, `CLAUDE_BIN`, `CODEX_BIN`, `GEMINI_BIN`, `OFFICE_AI_URL`, `OFFICE_KEY_*` (คีย์ API, ไม่ส่งต่อให้ CLI), `MOCK`, `CHROME_PATH`, `DESKSIDE_PORT`, `DESKSIDE_BROWSER=edge`, `AO_TTS_URL` (ทดสอบเสียง Azure กับ fake server)
-- **ส่ง `--mock`**: เซิร์ฟเวอร์เข้าโหมดจำลองทุกคน ตอบแบบสุ่มพร้อม tag ครบ ใช้ทดสอบ flow ได้ **ไม่มี Claude Code** แต่ไม่ได้สั่ง `--mock` = จำลองเฉพาะพนักงานที่ใช้ Claude ส่วน provider อื่นรันจริง
-- เทสต์ unit: `node scripts/providers.test.js`, `node scripts/model-list.test.js`, `node scripts/ai-accounts.test.js`, `node --test scripts/changes-git.test.js scripts/follow.test.js scripts/team.test.js scripts/servers.test.js scripts/office-ai.test.js`
+- **Windows**: `windows/install-shortcut.cmd` creates the icon, double-click `Deskside Office.cmd` to open, `windows/stop-background.cmd` stops what runs in the background (details and pitfalls: `docs/windows.md`)
+- **Node 22 or newer is required** because node-ical needs it
+- **Environment variables**: `PORT` (4173), `HOST` (127.0.0.1), `REMOTE_PORT` (PORT+100), `OFFICE_CONFIG`, `OFFICE_DATA`, `CLAUDE_BIN`, `CODEX_BIN`, `GEMINI_BIN`, `OFFICE_AI_URL`, `OFFICE_KEY_*` (API keys, never passed on to a CLI), `MOCK`, `CHROME_PATH`, `DESKSIDE_PORT`, `DESKSIDE_BROWSER=edge`, `AO_TTS_URL` (test Azure voices against a fake server)
+- **With `--mock`**: the server puts everyone in mock mode and answers at random with every tag, so flows can be tested. **Claude Code missing** but no `--mock` given = only teammates on Claude are mocked, other providers run for real
+- Unit tests: `node scripts/providers.test.js`, `node scripts/model-list.test.js`, `node scripts/ai-accounts.test.js`, `node --test scripts/changes-git.test.js scripts/follow.test.js scripts/team.test.js scripts/servers.test.js scripts/office-ai.test.js`
 
-**วิธีทดสอบที่ใช้มาตลอด**
-- Playwright + Chromium (`/opt/pw-browsers/...` ใน sandbox) ร่วมกับ `page.clock.install()` เพื่อควบคุมเวลา แล้วถ่ายภาพหน้าจอดูผล
-- วัดความลื่น: ใช้ `Office.fps` และ `Office.frameMs`
-- ตรวจว่าติดตั้งเป็นแอปได้ไหม: CDP `Page.getInstallabilityErrors`
-- ทดสอบมือถือ: ใช้ `p.devices['Pixel 7']` (ต้องตัด key `default_browser_type` ออกก่อนส่งให้ `launch_persistent_context`)
-- สคริปต์ PowerShell: ตรวจด้วย `[Parser]::ParseFile` ผ่าน pwsh บน Linux และทดสอบ flow โดยแทน Edge/MessageBox ด้วยสคริปต์จำลอง
-- **ไม่มี Playwright** (บน Windows ของผู้ใช้ MCP อาจถูกถอดกลางคัน): เปิด Chrome headless (`--headless=new --remote-debugging-port`) แล้วคุมผ่าน CDP ด้วยแพ็กเกจ `ws` ของโปรเจกต์ (Runtime.evaluate, Input.dispatchMouseEvent, Page.captureScreenshot) ทดสอบ server แบบสคริปต์: `/api/lock/unlock {pin}` ได้ cookie แล้วต่อ WS `/ws` ด้วย cookie นั้น โหมดจำลองใช้ `PORT=4391 OFFICE_CONFIG=… OFFICE_DATA=… node server.js --mock` บนสำเนาข้อมูล
-- **commit ที่แตะ `extension/` ขยับเลขส่วนเสริมเอง** (hook `.githooks/`, ต้องตั้ง `git config core.hooksPath .githooks` ต่อ clone) ดู `docs/inbox.md`
-- แก้ server.js / app.js ด้วยสคริปต์: ไฟล์เป็น CRLF ให้แปลงเป็น `\n` ก่อนแทนที่แล้วแปลงกลับ, ใน `String.replace` ใช้ฟังก์ชัน (`() => b`) เพราะ `$$` ในข้อความแทนที่กลายเป็น `$`
+**How testing has been done so far**
+- Playwright + Chromium (`/opt/pw-browsers/...` in the sandbox) with `page.clock.install()` to control time, then look at screenshots
+- Smoothness: `Office.fps` and `Office.frameMs`
+- Can it be installed as an app: CDP `Page.getInstallabilityErrors`
+- Phone: `p.devices['Pixel 7']` (remove the `default_browser_type` key before passing it to `launch_persistent_context`)
+- PowerShell scripts: check with `[Parser]::ParseFile` through pwsh on Linux, and test the flow with stand-in scripts for Edge/MessageBox
+- **No Playwright** (on the user's Windows the MCP may be removed midway): start headless Chrome (`--headless=new --remote-debugging-port`) and drive it over CDP with the project's own `ws` package (Runtime.evaluate, Input.dispatchMouseEvent, Page.captureScreenshot). To test the server from a script: `/api/lock/unlock {pin}` gives a cookie, then connect to WS `/ws` with it. Mock mode on a copy of the data: `PORT=4391 OFFICE_CONFIG=… OFFICE_DATA=… node server.js --mock`
+- **A commit that touches `extension/` raises the extension's version by itself** (hook in `.githooks/`, needs `git config core.hooksPath .githooks` once per clone), see `docs/inbox.md`
+- Editing server.js / app.js with a script: the files are CRLF, so convert to `\n` before replacing and back afterwards. In `String.replace` pass a function (`() => b`), because `$$` in a replacement string becomes `$`
 
-## 3. โครงสร้างไฟล์
+## 3. File layout
 
-| ไฟล์ | หน้าที่ |
+| File | What it does |
 |---|---|
-| `server.js` (~9300 บรรทัด) | HTTP + WebSocket, รัน claude CLI, tickets, meetings, delegation, projects, ปฏิทิน, การเข้าจากมือถือ |
-| `lib/permit-mcp.js` | MCP server (stdio, ไม่มี dependency) ที่ Claude Code เรียกผ่าน `--permission-prompt-tool mcp__office__ask` แล้ว POST ไป `/api/permit` รอหัวหน้าตอบ และเครื่องมือ `history` ให้ AI ค้นประวัติงานในออฟฟิศเอง (`/api/history`) กับ `code_map`/`code_search`/`code_impact` ให้ใช้แผนที่โค้ดเอง (`/api/code`) และ `worklog`/`worklog_edit` ให้จัด Log work (`/api/worklog`, แก้ต้องกดอนุญาต) และ `skill` เปิดคู่มือ skill ในเครื่องเมื่อจะใช้ (`/api/skill`, รายชื่อจาก `lib/skills.js`) ดู `docs/server.md` |
-| `lib/ai-accounts.js` | บัญชี AI: Sign in / Sign out / เพิ่ม / สลับบัญชีของ Claude Code และ Codex (โฟลเดอร์ต่อบัญชีใน `data/ai-accounts/` ผ่าน `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, ใส่ให้ทุกโปรแกรมผ่าน `childEnv()`) ดู `docs/providers.md` |
-| `lib/providers.js`, `lib/ai-http.js`, `lib/model-list.js` | ผู้ให้บริการ AI อื่นนอกจาก Claude (Codex, Gemini CLI, Ollama, Chat Completions API) รายชื่อโมเดลและ Effort ต่อโมเดล ปลายทางเพิ่มใน `data/ai-providers.json` ดู `docs/providers.md` |
-| `lib/changes.js` | สร้าง diff จาก Edit/MultiEdit/Write ของ agent (ใช้ `tool_use_result.structuredPatch` ถ้ามี) และย้อนการแก้แบบทั้งหมดหรือไม่แตะเลย |
-| `lib/servers.js`, `lib/srv-host.js` | Server หลายโปรเจกต์พร้อมกัน เมื่อพอร์ตชนให้เลือกพอร์ตว่างและเก็บโปรเซสเดิมไว้ ดู `docs/server.md` |
-| `lib/team.js`, `lib/live-preview.js` | เลขาและจัดทีมผ่าน `teamRequest` ใน `server.js` ส่วน Live Preview ตรวจเจ้าของพอร์ตผ่าน `servers.previewTarget` ก่อนเปิด Chrome/Edge ดู `docs/server.md` หัวข้อ Server ของโปรเจกต์ |
-| `lib/inbox.js` | สูตรอ่านรายการงานจากระบบอื่น (เว็บงานของบริษัท) และแปลงเป็นรายการในกล่องงานเข้า |
-| `extension/` | Chrome extension (MV3, ติดตั้งแบบ Load unpacked) ปุ่ม Deskside Office บนแถบ Chrome: ดึงงาน/สอนเว็บ/สร้างงาน แทน bookmarklet |
-| `lib/shots.js` | ถ่ายภาพหน้าเว็บก่อน/หลัง agent แก้ (Chrome headless + CDP, โปรไฟล์ `data/shot-chrome`, localhost เท่านั้น) เรียกผ่าน MCP `page_shot` ดู `docs/server.md` |
-| `lib/edge-tts.js` | เสียง Edge Natural ผ่านเซิร์ฟเวอร์ ไม่ต้องใช้ key (ช่องทางไม่เป็นทางการ อาจพังเมื่อ Microsoft เปลี่ยน ดู `docs/features.md`) |
-| `lib/update.js`, `lib/whatsnew.js` | เช็ก GitHub Release วันละครั้ง + ปุ่มอัปเดต, หน้า "มีอะไรใหม่" (อ่าน `.github/release-notes/`) |
-| `lib/testsplit.js` | แยกข้อความที่มีหลายเทสต์เป็นงาน QA ทีละเทสต์ |
-| `lib/media.js` | เพลงที่กำลังเล่นบน Windows (`windows/media.ps1`) |
-| `scripts/` | เทสต์ unit และตัวแปลภาษา (`i18n-extract.js`, `i18n-translate.js` = `npm run i18n`) |
-| `AGENTS.md`, `GEMINI.md` | จุดเริ่มของ AI ตัวอื่นที่มาช่วยแก้ repo นี้ (ไม่อยู่ในตัวติดตั้ง) |
-| `lib/calendar.js` | อ่าน ICS ของ Outlook ด้วย node-ical (รองรับ RRULE, EXDATE, RECURRENCE-ID, TZID แบบ Windows) |
-| `public/office.js` (~10600) | ตัววาดออฟฟิศ isometric ทั้งหมด (vector ไม่มีรูปภาพ) ตัวละคร การเดิน กล้อง มินิแมพ |
-| `public/office-ai.js`, `public/office-ai-art.js`, `public/office-ai-folk.js`, `public/office-ai.css` | ตัวละคร Office AI 10 ตัวในฉาก ลูกแก้วกลาง Dock และเวทีเลือกในตั้งค่า ดู [การเลือกตัวละครและสถานะงาน](docs/ui.md#ตัวละคร-office-ai) กับ [ตำแหน่งฐานในฉาก 2.5D และ 3D](docs/office.md#office-ai-position) |
-| `public/team.js`, `public/team.css` | AI Secretary, Smart Assignment และ Live Preview (อยู่ในจอข้างแชท `#chatDesk` แท็บ โค้ด \| เว็บ เปิดผ่าน `openWeb()` ใน app.js) ดู [ขั้นตอนและผลทดสอบ](docs/ui.md) |
-| `public/follow.js`, `public/follow-home.js` | Follow Task: แผงตามงานทีละสาย (กล้องซูมโต๊ะ ไทม์ไลน์ คำขออนุญาต) และฉากห้องที่บ้านนอกเวลางาน (SVG) ดู `docs/ui.md` "Follow Task" |
-| `public/tour.js` | โหมดฝึกสอนเต็มจอสำหรับคนเข้าครั้งแรก (ส่งงานหนึ่งใบ แล้วเลือกฝึกต่อได้อีก 5 เรื่อง) ขึ้นเองครั้งเดียว ไม่ใช่หน้าแรกของระบบ ดู `docs/ui.md` "โหมดฝึกสอน" |
-| `public/office3d.js` | มุมมอง 3D (three.js, โหลดเฉพาะตอนสลับเป็น 3D) ใช้ภาพวาด 2.5D ชุดเดิมเป็นพื้น ผนัง และการ์ด รายละเอียดใน `docs/office.md` "มุมมอง 3D" |
-| `public/app.js` (~13600) | UI: แชท, roster, tickets, meetings, feed, ปฏิทิน, ตั้งค่า, เสียง, มือถือ, ติดตั้ง PWA |
-| `public/index.html`, `style.css` | โครงหน้าและสไตล์ (dark navy, accent สีทอง #ffc845) |
-| `public/sw.js`, `manifest.webmanifest`, `icon*.png` | PWA (service worker แบบ passthrough + หน้าออฟไลน์) |
-| `site/index.html` | หน้าเว็บโปรเจกต์บน GitHub Pages (ไทย, dark) deploy ด้วย `.github/workflows/pages.yml` ซึ่งคัดลอกรูปจาก `.github/assets` และไอคอนเข้าไปตอน build ไม่อยู่ในตัวติดตั้ง |
-| `deskside-office.sh` | bash launcher (Chrome --app, โปรไฟล์แยกที่ `data/chrome`) |
-| `windows/*.ps1`, `*.cmd` | ตัวเปิดบน Windows, สร้าง shortcut, ปิดงานเบื้องหลัง, ไอคอน .ico |
-| `installer/` | ตัวติดตั้ง Windows (Inno Setup): `build.ps1` → `dist/DesksideOffice-Setup-<ver>.exe` มี Node ในตัว ตรวจข้อมูลส่วนตัวก่อนแพ็ก, `npm run release` (`release.js`) = เดาเลขเวอร์ชันจาก commit ถามยืนยัน build commit tag push สร้าง Release ดู `docs/windows.md` "ตัวติดตั้ง" |
-| `office.config.json` | การตั้งค่า (ทีม ห้อง โปรเจกต์ ปฏิทิน ฯลฯ) แก้ผ่าน UI ได้ทั้งหมด |
-| `data/` (ไม่อยู่ใน zip) | `projects/<id>.json` สถานะต่อโปรเจกต์, `calendar.json`, `remote.json` (รหัสเข้าจากมือถือ), log, โปรไฟล์ Chrome |
+| `server.js` (~9300 lines) | HTTP + WebSocket, runs the claude CLI, tickets, meetings, delegation, projects, calendar, access from a phone |
+| `lib/permit-mcp.js` | MCP server (stdio, no dependencies) that Claude Code calls through `--permission-prompt-tool mcp__office__ask`; it POSTs to `/api/permit` and waits for the boss to answer. Also the tools `history` (the AI searches past work in the office, `/api/history`), `code_map`/`code_search`/`code_impact` (the AI uses the code map, `/api/code`), `worklog`/`worklog_edit` (the AI tidies the Log work, `/api/worklog`, edits need a permission click) and `skill` (opens the guide of a skill on this machine when it is about to be used, `/api/skill`, names from `lib/skills.js`). See `docs/server.md` |
+| `lib/ai-accounts.js` | AI accounts: Sign in / Sign out / add / switch accounts of Claude Code and Codex (one folder per account in `data/ai-accounts/` through `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, given to every program through `childEnv()`). See `docs/providers.md` |
+| `lib/providers.js`, `lib/ai-http.js`, `lib/model-list.js` | AI providers other than Claude (Codex, Gemini CLI, Ollama, Chat Completions API), model names and Effort per model. Added endpoints are in `data/ai-providers.json`. See `docs/providers.md` |
+| `lib/changes.js` | Builds diffs from an agent's Edit/MultiEdit/Write (uses `tool_use_result.structuredPatch` when present) and undoes edits either completely or not at all |
+| `lib/servers.js`, `lib/srv-host.js` | Servers of several projects at once. When a port is taken, picks a free one and leaves the other process alone. See `docs/server.md` |
+| `lib/team.js`, `lib/live-preview.js` | The secretary and team setup through `teamRequest` in `server.js`. Live Preview checks who owns the port through `servers.previewTarget` before it opens Chrome/Edge. See `docs/server.md`, heading "Server ของโปรเจกต์" |
+| `lib/inbox.js` | Recipes that read task lists from other systems (the company's task site) and turn them into inbox items |
+| `extension/` | Chrome extension (MV3, installed with Load unpacked), a Deskside Office button in the Chrome toolbar: pull tasks, teach a site, create tasks. Replaces the bookmarklet |
+| `lib/shots.js` | Pictures of a web page before/after an agent's edit (headless Chrome + CDP, profile `data/shot-chrome`, localhost only), called through MCP `page_shot`. See `docs/server.md` |
+| `lib/edge-tts.js` | Edge Natural voices through the server, no key needed (an unofficial route that may break when Microsoft changes it, see `docs/features.md`) |
+| `lib/update.js`, `lib/whatsnew.js` | Checks GitHub Releases once a day + the update button; the "มีอะไรใหม่" page (reads `.github/release-notes/`) |
+| `lib/testsplit.js` | Splits a message with several tests into one QA job per test |
+| `lib/media.js` | The song now playing on Windows (`windows/media.ps1`) |
+| `scripts/` | Unit tests and the translator (`i18n-extract.js`, `i18n-translate.js` = `npm run i18n`) |
+| `AGENTS.md`, `GEMINI.md` | Where other AIs that help on this repo start (not in the installer) |
+| `lib/calendar.js` | Reads Outlook's ICS with node-ical (RRULE, EXDATE, RECURRENCE-ID and Windows-style TZID) |
+| `public/office.js` (~10600) | Draws the whole isometric office (vector, no images), characters, walking, camera, minimap |
+| `public/office-ai.js`, `public/office-ai-art.js`, `public/office-ai-folk.js`, `public/office-ai.css` | The 10 Office AI characters in the scene, the ball in the middle of the Dock and the stage in settings where one is picked. See [picking a character and work states](docs/ui.md#ตัวละคร-office-ai) and [where the base sits in the 2.5D and 3D scene](docs/office.md#office-ai-position) |
+| `public/team.js`, `public/team.css` | AI Secretary, Smart Assignment and Live Preview (inside the screen beside the chat, `#chatDesk`, tabs โค้ด \| เว็บ, opened through `openWeb()` in app.js). See [steps and test results](docs/ui.md) |
+| `public/follow.js`, `public/follow-home.js` | Follow Task: a panel that follows one line of work (the camera zooms to the desk, timeline, permission requests) and the room at home outside office hours (SVG). See `docs/ui.md` "Follow Task" |
+| `public/tour.js` | Full-screen practice mode for someone's first visit (send one job, then five more lessons to choose from). Shows by itself once and is not the app's home page. See `docs/ui.md` "โหมดฝึกสอน" |
+| `public/office3d.js` | The 3D view (three.js, loaded only when switched to 3D). Uses the same 2.5D drawings for floors, walls and cards. Details in `docs/office.md` "มุมมอง 3D" |
+| `public/app.js` (~13600) | The UI: chat, roster, tickets, meetings, feed, calendar, settings, sound, phone, PWA install |
+| `public/index.html`, `style.css` | Page structure and styles (dark navy, gold accent #ffc845) |
+| `public/sw.js`, `manifest.webmanifest`, `icon*.png` | PWA (a passthrough service worker + an offline page) |
+| `site/index.html` | The project's web page on GitHub Pages (Thai, dark), deployed by `.github/workflows/pages.yml`, which copies pictures from `.github/assets` and the icons in at build time. Not in the installer |
+| `deskside-office.sh` | bash launcher (Chrome --app, separate profile in `data/chrome`) |
+| `windows/*.ps1`, `*.cmd` | Opening the app on Windows, creating the shortcut, stopping background work, the .ico icon |
+| `installer/` | Windows installer (Inno Setup): `build.ps1` → `dist/DesksideOffice-Setup-<ver>.exe` with Node included, checks for private data before packing. `npm run release` (`release.js`) = guess the version from the commits, confirm, build, commit, tag, push, create the Release. See `docs/windows.md` "ตัวติดตั้ง" |
+| `office.config.json` | Settings (team, rooms, projects, calendar and so on), all editable in the UI |
+| `data/` (not in the zip) | `projects/<id>.json` state per project, `calendar.json`, `remote.json` (the code for access from a phone), logs, Chrome profiles |
 
-## 4. รายละเอียดแยกไว้ใน docs/ (เปิดอ่านเฉพาะเรื่องที่จะแก้)
+## 4. Details live in docs/ (open only what you are about to change)
 
-ไฟล์นี้ถูกโหลดทุกบทสนทนา จึงเก็บแค่สิ่งที่ต้องรู้ทุกครั้ง รายละเอียดของแต่ละระบบอยู่ใน `docs/`: **ก่อนแก้ระบบไหนให้ Read ไฟล์ของระบบนั้นก่อน**
+This file is loaded into every conversation, so it holds only what is needed every time. The details of each system are in `docs/`: **before changing a system, Read its file first**
 
-| ไฟล์ | เรื่อง |
+| File | About |
 |---|---|
-| `docs/server.md` | **ฝั่งเซิร์ฟเวอร์: การรัน agent, tag, ระบบหลัก, ทีม, ช่องทางเข้า** — การรัน `claude -p`, tag ในคำตอบ, ประชุม, โปรเจกต์, Workspace/งานเสริม, ข้อความ WebSocket, อนุญาตสด, แผนก่อนลงมือ, ทำงานเป็นทีม (ถาม/QA/แบ่งงาน/สายงาน), รูปในแชท, คู่มือโปรเจกต์, snapshot, HTTP ของตัวเปิดแอป, อัปเดตตัวเอง, Tailscale, ปฏิทิน |
-| `docs/providers.md` | **ผู้ให้บริการ AI หลายเจ้า** — AI ของออฟฟิศ (`config.ai`, ถามตอนเปิดครั้งแรก, พนักงาน `ownAI`/ตามออฟฟิศ), Codex / Gemini CLI / Ollama / Chat Completions API ต่อพนักงาน, AI ส่วนกลางสำหรับงานข้อความ (`config.textAI`), สิ่งที่ปิดไว้สำหรับเจ้าอื่น (session, โควตา, diff/Undo, รูปแนบ) |
-| `docs/cost.md` | **ค่าใช้จ่าย แคช โควตา และโมเดล** — โควตา Claude, ขนาดบทสนทนา, สรุปแล้วเริ่มใหม่, ล้างบทสนทนาที่แคชหมด, ค่าใช้จ่ายจริงต่อรอบ, coldStart, โมเดลตามประเภทงาน, % โควตาต่อข้อความ, บอร์ดกฎ AI · ค่าใช้จ่าย (ถ้าเปลี่ยนกลไกเรื่องเงิน/แคช/โมเดล ต้องแก้การ์ดในบอร์ดด้วย) |
-| `docs/worklog.md` | **Log work** — บันทึกงานรายวัน ปฏิทิน แปล 2 ภาษา รวมเรื่องเดียวกัน ย้ายวัน ค้นหา |
-| `docs/hub.md` | **ศูนย์กลางระบบ (แผนที่โค้ด, 3D, ค้นโค้ด, ถาม AI, แก้โค้ดในแอป, Source Control, สั่ง Dev, โหมดมือ)** — ลูกโลกโฮโลแกรม, lib/brain.js, hub3d.js, handctl.js/handworker.js, ตรวจทีละเรื่อง, ผลกระทบก่อนอนุมัติ, Monaco editor, lib/git.js |
-| `docs/inbox.md` | **กล่องงานเข้า + Chrome extension** — ดึง To-Do จาก เว็บงานของบริษัท และเว็บอื่น, สอนเว็บด้วย AI (lib/inbox.js), ส่วนเสริม `extension/`, ดึงอัตโนมัติ, ดึงโดยไม่เปิด Chrome (token), แยกงานตามระบบ, บอร์ด + AI จัดคิว, แจ้งกลับเว็บต้นทาง, MCP `work_tasks`, ลิงก์ของงาน, คัดทีละงาน, งานซ้ำ |
-| `docs/features.md` | **ฟีเจอร์อื่นฝั่งเซิร์ฟเวอร์** — คนที่ถูกลบออกจากทีม, ร้าน plugin, Web Push, เสียง Azure, พูดตอบแบบคุยกับคน, ล็อกหน้าจอ (PIN, lib/lock.js) |
-| `docs/office.md` | **ตัววาดออฟฟิศ (`public/office.js`)** — อ่านก่อนแก้ office.js: การฉาย isometric, สถาปัตยกรรมการวาด (cache/dirty rect/adaptive FPS ห้ามทำพัง), ตัวละครทุกแบบ, ผังวงกลม/หลายระดับ, ห้องต่างๆ, หมู่บ้าน, เกม, กฎเวลาเพิ่มของในออฟฟิศ, การเดิน, API ของ Office |
-| `docs/ui.md` | **ฝั่ง UI (`public/app.js`)** — แชท (สองแบบ ชวนเพื่อน โทร) เสียง Dock แท็บ มือถือ โน้ตบุ๊ก โทรศัพท์ standup ตั้งค่า แนบรูป คู่มือ ถาดตรวจ PWA |
-| `docs/i18n.md` | **หลายภาษา** — public/i18n.js, `npm run i18n` หลังเพิ่มข้อความไทย, งานค้าง |
-| `docs/windows.md` | **Windows** — ตัวเปิดแอป launcher.ps1, ไอคอนในถาด, shortcut, ข้อควรระวังเรื่อง .ps1/.cmd, พอร์ต, Edge **(อ่านก่อนแก้ windows/)** |
-| `docs/manual.md` | **คู่มือผู้ใช้ (ไทย)** คู่กับ `README.md` / `README.th.md`: ถ้าเปลี่ยนชื่อเมนู ปุ่ม ขั้นตอนแรก สิ่งที่ส่งออกนอกเครื่อง หรือสิ่งที่รันเอง ต้องแก้ทั้งสามไฟล์ (ชื่อเมนูในคู่มือเคยล้าสมัยหลายจุด) ภาพใน `.github/assets/` ถ่ายจากโหมดจำลองด้วยงานตัวอย่าง วิธีถ่ายใหม่และข้อห้ามอยู่ท้าย `docs/ui.md` |
-| `docs/config.md` | **รูปแบบ config** — ทุกช่องของ office.config.json และค่า `ao.*` ใน localStorage |
-| `docs/history.md` | **ประวัติโดยย่อ** — ลำดับการพัฒนาตั้งแต่ v1 |
+| `docs/server.md` | **Server side: running agents, tags, main systems, teamwork, ways in** — running `claude -p`, tags in answers, meetings, projects, Workspace/side jobs, WebSocket messages, live permissions, plan before work, working as a team (ask/QA/split/chains), pictures in chat, project guide, snapshot, the launcher's HTTP, self-update, Tailscale, calendar |
+| `docs/providers.md` | **Several AI providers** — the office's AI (`config.ai`, asked on first open, teammates `ownAI`/follow the office), Codex / Gemini CLI / Ollama / Chat Completions API per person, the shared AI for text jobs (`config.textAI`), what is switched off for other providers (session, quota, diff/Undo, attached pictures) |
+| `docs/cost.md` | **Cost, cache, quota and models** — Claude quota, conversation size, sum up and start again, clearing conversations whose cache expired, real cost per run, coldStart, model by kind of work, % of quota per message, the "กฎ AI · ค่าใช้จ่าย" board (if you change how money/cache/models work, update the card on that board too) |
+| `docs/worklog.md` | **Log work** — the daily work log, calendar, translation into 2 languages, merging the same subject, moving days, search |
+| `docs/hub.md` | **The hub (code map, 3D, code search, ask AI, edit code in the app, Source Control, dev commands, hand mode)** — the hologram globe, lib/brain.js, hub3d.js, handctl.js/handworker.js, checking one thing at a time, impact before approval, Monaco editor, lib/git.js |
+| `docs/inbox.md` | **Task inbox + Chrome extension** — pulling To-Dos from the company's task site and others, teaching a site with AI (lib/inbox.js), the `extension/`, automatic pulls, pulling without opening Chrome (token), tasks per system, the board + AI queueing, reporting back to the source site, MCP `work_tasks`, task links, triage one by one, duplicates |
+| `docs/features.md` | **Other server-side features** — people removed from the team, the plugin shop, Web Push, Azure voices, spoken replies that sound like a person, screen lock (PIN, lib/lock.js) |
+| `docs/office.md` | **The office renderer (`public/office.js`)** — read before changing office.js: the isometric projection, drawing architecture (cache/dirty rect/adaptive FPS, do not break it), every kind of character, the round/multi-level layout, rooms, the village, games, rules for adding things to the office, walking, the Office API |
+| `docs/ui.md` | **UI side (`public/app.js`)** — chat (two styles, inviting friends, calls), sound, Dock, tabs, phone, laptop, telephone, standup, settings, attaching pictures, guide, review tray, PWA |
+| `docs/i18n.md` | **Languages** — public/i18n.js, `npm run i18n` after adding Thai text, what is left |
+| `docs/windows.md` | **Windows** — the launcher launcher.ps1, tray icon, shortcut, pitfalls with .ps1/.cmd, ports, Edge **(read before changing windows/)** |
+| `docs/manual.md` | **User guide (Thai)**, goes with `README.md` / `README.th.md`: if you change a menu name, a button, the first steps, what is sent out of the machine or what runs by itself, update all three (menu names in the guide have gone stale in several places before). Pictures in `.github/assets/` are taken in mock mode with sample work; how to retake them and what not to do is at the end of `docs/ui.md` |
+| `docs/config.md` | **Config format** — every field of office.config.json and the `ao.*` values in localStorage |
+| `docs/history.md` | **Short history** — the order things were built in since v1 |
 
-**เพิ่ม/แก้ฟีเจอร์**: เขียนรายละเอียดลงไฟล์ใน `docs/` ของเรื่องนั้น (ไม่มีไฟล์ที่ตรง = สร้างใหม่แล้วเพิ่มในตารางนี้) ใน CLAUDE.md ใส่เฉพาะสิ่งที่ต้องรู้ทุกงาน เช่น ข้อควรระวังใหม่ ห้ามเขียนรายละเอียดฟีเจอร์ยาวๆ ที่นี่อีก (เคยโตถึง 326 KB ≈ 120k token ที่ทุกบทสนทนาต้องโหลด)
+**Adding/changing a feature**: write the details in the `docs/` file for that subject (none fits = create one and add it to this table). CLAUDE.md gets only what every job needs to know, such as a new pitfall. Never write long feature details here again (it once grew to 326 KB ≈ 120k tokens, loaded into every conversation).
 
-## 5. การเข้าจากมือถือ (สำคัญมากเรื่องความปลอดภัย)
+## 5. Access from a phone (security matters a lot here)
 
-- พอร์ตหลักฟังที่ 127.0.0.1 เสมอ ช่องทางมือถือเป็น `http.Server` แยกที่ `0.0.0.0:REMOTE_PORT` และเปิดเฉพาะตอน `remote.enabled`
-- `isLoopback(req)` ต้องมี Host เป็น localhost / 127.0.0.1 / [::1] / *.localhost (`LOCAL_HOST`, กัน DNS rebinding: 11 ธ.ค. 2026 หน้าเว็บที่ชี้ชื่อตัวเองมา 127.0.0.1 อ่าน key ของส่วนเสริมได้ และตั้ง PIN แรกได้ถ้ายังไม่ได้ตั้ง) และถือว่าคำขอที่มี header `x-forwarded-for`, `tailscale-user-login` หรือ `x-forwarded-host` **ไม่ใช่ local** (กันการข้ามผ่าน `tailscale serve`)
-- เครื่องอื่นต้องมี cookie `ao_key` (ได้จาก `?key=` ใน QR, เทียบด้วย timingSafeEqual) ทั้ง HTTP และ WS upgrade (`noServer` + `handleUpgrade`)
-- ไฟล์ที่เข้าได้โดยไม่ต้องมีรหัส: icon, manifest, sw.js เท่านั้น
-- `remote-*` ทำได้จาก local เท่านั้น
-- `keepAwake` บน Windows ใช้ PowerShell เรียก `SetThreadExecutionState`, บน macOS ใช้ `caffeinate`
+- The main port always listens on 127.0.0.1. The phone channel is a separate `http.Server` at `0.0.0.0:REMOTE_PORT`, open only while `remote.enabled`
+- `isLoopback(req)` requires a Host of localhost / 127.0.0.1 / [::1] / *.localhost (`LOCAL_HOST`, against DNS rebinding: on 11 Dec 2026 a web page that pointed its own name at 127.0.0.1 could read the extension's key, and set the first PIN if none was set). A request with the header `x-forwarded-for`, `tailscale-user-login` or `x-forwarded-host` counts as **not local** (so `tailscale serve` cannot be used to get around it)
+- Other devices need the `ao_key` cookie (from `?key=` in the QR code, compared with timingSafeEqual) for both HTTP and the WS upgrade (`noServer` + `handleUpgrade`)
+- Files served without the code: icon, manifest and sw.js only
+- `remote-*` works from local only
+- `keepAwake` on Windows calls `SetThreadExecutionState` through PowerShell; on macOS it uses `caffeinate`
 
-Tailscale (เข้าโดยไม่ต้องใช้รหัสสำหรับเจ้าของ tailnet) ดู `docs/server.md`
+Tailscale (the tailnet's owner gets in without the code): see `docs/server.md`
 
-## 6. ข้อควรระวัง (เรียนรู้มาแล้ว)
+## 6. Pitfalls (learned the hard way)
 
-- **dev server ที่ agent สั่งรันเคยแย่งพอร์ตแอป**: agent รัน `nest start` แล้ว NestJS อ่าน `PORT=4173` ที่สืบทอดมาจากเซิร์ฟเวอร์ ไปฟังที่ `::4173` launcher เปิดเซิร์ฟเวอร์ไม่ขึ้น จึงตัด env ของแอป (`OWN_ENV`: PORT HOST REMOTE_PORT OFFICE_* CLAUDE_BIN MOCK) ด้วย `childEnv()` ก่อนส่งให้ claude และคำสั่งเทสต์ และ launcher ไม่เลือกพอร์ตที่อยู่ใน `Get-Listening` (TcpListener บน 127.0.0.1 ผ่านได้แม้มีโปรแกรมฟังที่ ::)
-- **Pin เวอร์ชัน npm** ให้ตรงตัว และเลือกเวอร์ชันที่ออกมาแล้วอย่างน้อย 2 สัปดาห์ (ตอนนี้ ws 8.18.0, node-ical 0.27.2, qrcode 1.5.4, three 0.170.0, @mediapipe/tasks-vision 0.10.14, monaco-editor 0.52.2)
-- **แก้ README**: แทนที่ทีละหัวข้อให้ตรงจุด เคยเผลอแทนที่ช่วงกว้างจนหัวข้ออื่นหายไป
-- **Playwright**: ถ้า `evaluate` คืนค่าเป็น function จะถูกเรียกทันที ให้ต่อท้ายด้วย `; 0`
-- **Sandbox**: `pkill -f <คำ>` อาจฆ่า shell ตัวเอง ให้ใช้ `pgrep -f '^node …'` แล้วค่อย kill
-- **ก่อนแพ็ก zip**: ลบ `data/`, `node_modules`, `workspace` ทุกครั้ง เพราะ `data/remote.json` มีรหัสเข้าจากมือถือ และตั้ง `calendar.icsUrl` ใน config กลับเป็นค่าว่าง
-- **ตัวเลข FPS ใน sandbox** มาจากการวาดด้วย CPU (ไม่มีการ์ดจอ) จะต่ำกว่าเครื่องจริง เวลารายงานให้บอกเงื่อนไขนี้ด้วย
-- **ห้ามใส่อีเมลหรือข้อมูลส่วนตัวของผู้ใช้ในโค้ด**: เก็บใน `data/` เท่านั้น (อีเมลแจ้งเตือน = `data/mail.json`, token เว็บงาน = `data/inbox-auth.json`) ปลั๊กอินความเป็นส่วนตัวบล็อกทุกคำสั่งที่แตะไฟล์ที่มีอีเมลของบัญชี (27 พ.ย. 2026 app.js มี `MAIL_TO` ใส่อีเมลไว้ ทั้ง `node --check` และการทดสอบใช้ไม่ได้จนลบออก)
-- **repo นี้เป็น open source (public)** (3 ธ.ค. 2026 เริ่มประวัติใหม่ commit เดียวเพื่อลบรหัสผ่าน/ชื่อบริษัทออก, 11 ธ.ค. 2026 อีกครั้งก่อนเปิด public: ลบ repo บน GitHub แล้วสร้างใหม่ ลบ tag/branch เก่า; ประวัติเก่าอยู่ใน branch `backup/*` ในเครื่องเท่านั้น **ห้าม push branch/tag เหล่านั้น** และห้ามใช้ `git push --all`/`--mirror`/`--tags`): ห้ามใส่ชื่อจริง บริษัท ลูกค้า เว็บงานภายใน (ใช้ "เว็บงานของบริษัท", `tasks.example.com`) รหัสผ่าน/cookie/IP ภายใน ทั้งในโค้ด เอกสาร และ `office.config.example.json` (allowedTools ของเครื่องผู้ใช้เคยมีรหัสผ่านติดมา) ก่อน commit ให้ grep ตรวจ, `installer/build.ps1` ตรวจซ้ำตอนแพ็ก
-- **ตัวโหลด `inbox` เป็น whitelist**: ช่องใหม่ใน data/inbox.json ต้องเพิ่มในตัวโหลด (`const inbox = (() => {…})()`) ด้วย ไม่งั้นหายทุกครั้งที่รีสตาร์ท (เคยลืม `auto`: รีสตาร์ทแล้วดึงงานตอนเช้าซ้ำและเปิด Chrome)
-- **ดีไซน์ "แสงเดียวทั้งแอป"** (ผู้ใช้เลือกจากภาพร่างและสั่ง "เอาทุกจุดเลย" 22 ธ.ค. 2026, แทนกฎเดิม "แบบนุ่ม ห้ามไล่สี/เรืองแสง"): วัสดุ 3 แบบจากตัวแปรใน style.css บล็อก "the lit look" (ท้ายไฟล์): เคลือบเงา = ปุ่ม (`--en`, ทอง `--gold`, แดง `--ruby`), กระจกฝ้า = ของที่ลอยเหนือออฟฟิศ (`--glass-*`, `--thick-*`), ร่องลึก = ช่องกรอก/สวิตช์ (`--well-*`) ของใหม่ใช้ตัวแปรเหล่านี้ ไม่คิดสูตรเงาเอง **ลูกแก้ว `.orb` และแสงวิ่งขอบ = AI เท่านั้น** ขยับเฉพาะตอน AI ทำงาน ส้มนิ่ง = รอผู้ใช้ ยังห้ามตัวอักษรไล่สี กระจกใหม่ต้องใช้ `var(--glass-blur)` (โหมดประหยัดเครื่องปิดเบลอให้เอง) ดู docs/ui.md "แสงเดียวทั้งแอป"
-- **Dock มีสองฝั่ง `.dk-wing` คั่นด้วยลูกแก้วผู้ช่วย `.oa-lift`** (24 ธ.ค. 2026): เพิ่มปุ่มผ่าน `renderZones()` ห้ามเขียน `innerHTML` ของ `#zoneTabs` ทั้งก้อน ลูกแก้วจะหาย ดู docs/ui.md "ลูกแก้วผู้ช่วยกลาง Dock"
-- **จอข้างแชท `#chatDesk` มีเว็บจริงอยู่ข้างใน** ห้ามเขียน `innerHTML` ทั้งก้อน เขียนเฉพาะ `.dk-main` ดู docs/ui.md "จอเดียวข้างแชท"
-- **ชื่อ class ชนกันข้ามไฟล์** (24 ธ.ค. 2026 เจอ 2 ครั้ง): `.tm-body` ใน team.css ทำขั้นตอนใน terminal เรียงแนวนอน และ `.stop` ของแชท (กว้าง 42px) บีบปุ่ม Stop ในหน้า Server ตั้งชื่อให้เฉพาะ (`.chat-stop`) ใส่กล่องนำหน้า (`.team-flow .tm-body`) และค้นชื่อใน public/ ก่อนใช้ เทสต์ใน `scripts/team.test.js` จับเฉพาะ `tm-`
-- **ไอคอนใช้ `ic(name)` ใน app.js เท่านั้น ห้ามใช้ emoji เป็นไอคอน** (unslop 2 ธ.ค. 2026): emoji ได้เฉพาะเนื้อหา (คำพูดในออฟฟิศ เกม) ห้ามตัวอักษรไล่สี อนิเมชันวนกับของที่ไม่ได้กำลังทำงาน รายละเอียด docs/ui.md "unslop"
-- **ปุ่มที่มีข้อความ ห้ามมีไอคอนนำหน้า** (ผู้ใช้สั่ง 1 ธ.ค. 2026 "ไม่มีก็ไม่มีไปเลย"): ไม่ใส่ emoji/สัญลักษณ์ (📤 ✨ ▶ ＋ ✓ ‹) หรือ svg หน้าคำบนปุ่ม รวมถึงป้ายที่เปลี่ยนตอนรัน สถานะใช้คำ (เช่น " · แจ้งแล้ว" แทน ✓) ไอคอนใช้ได้เฉพาะปุ่มที่มีแต่ไอคอน (✕, ‹ ›, แถบเครื่องมือ) และลิงก์ย้อนกลับ "←" topbar `.btn-ico` แสดงเฉพาะจอ <360px ที่ซ่อนคำ
-- **กล่องงานเข้าแยกตามระบบ (โปรเจกต์)**: งานแต่ละงานมี `home`; หน้าเว็บใช้ `inboxItems()` (ระบบที่เปิดอยู่) / `inboxAll()` (ทุกระบบ), server ใช้ `inHere(x)` / `planCandidates(sys)` ของใหม่ที่อ่านงานในกล่องต้องเลือกให้ถูกตัว รายละเอียดใน `docs/inbox.md`
+- **A dev server started by an agent once took the app's port**: an agent ran `nest start`, NestJS read the `PORT=4173` inherited from our server and listened on `::4173`, and the launcher could not start the server. So the app's own env (`OWN_ENV`: PORT HOST REMOTE_PORT OFFICE_* CLAUDE_BIN MOCK) is removed by `childEnv()` before anything goes to claude or a test command, and the launcher never picks a port listed by `Get-Listening` (a TcpListener on 127.0.0.1 succeeds even when another program listens on ::)
+- **Pin npm versions** exactly, and choose one that has been out for at least 2 weeks (now ws 8.18.0, node-ical 0.27.2, qrcode 1.5.4, three 0.170.0, @mediapipe/tasks-vision 0.10.14, monaco-editor 0.52.2)
+- **Editing the README**: replace one heading at a time, exactly. A wide replacement once wiped out other headings
+- **Playwright**: if `evaluate` returns a function it is called at once; end with `; 0`
+- **Sandbox**: `pkill -f <word>` may kill your own shell; use `pgrep -f '^node …'` and then kill
+- **Before packing a zip**: always remove `data/`, `node_modules`, `workspace`, because `data/remote.json` holds the code for access from a phone, and set `calendar.icsUrl` in the config back to empty
+- **FPS numbers in a sandbox** come from drawing on the CPU (no graphics card) and are lower than on a real machine; say so when you report them
+- **Never put the user's e-mail or personal data in code**: it belongs in `data/` only (notification e-mail = `data/mail.json`, task-site token = `data/inbox-auth.json`). The privacy plugin blocks every command that touches a file containing the account's e-mail (on 27 Nov 2026 app.js had an e-mail in `MAIL_TO`, and neither `node --check` nor the tests worked until it was removed)
+- **This repo is open source (public)** (3 Dec 2026: history restarted as a single commit to remove passwords/company names; 11 Dec 2026: again before going public, the GitHub repo was deleted and recreated without the old tags/branches. The old history exists only in local `backup/*` branches. **Never push those branches/tags**, and never use `git push --all`/`--mirror`/`--tags`): no real names, companies, clients, internal work sites (write "เว็บงานของบริษัท" or "the company's task site", `tasks.example.com`), passwords, cookies or internal IPs in code, docs or `office.config.example.json` (the user's own allowedTools once carried a password in). Grep before every commit; `installer/build.ps1` checks again when packing
+- **The `inbox` loader is a whitelist**: a new field in data/inbox.json must also be added to the loader (`const inbox = (() => {…})()`), or it is lost on every restart (`auto` was forgotten once: after a restart the morning pull ran again and opened Chrome)
+- **The "แสงเดียวทั้งแอป" design (one light for the whole app)** (chosen by the user from sketches, who asked for it everywhere on 22 Dec 2026; it replaces the old rule "soft look, no gradients or glow"): 3 materials from the variables in style.css, block "the lit look" (end of the file): glossy = buttons (`--en`, gold `--gold`, red `--ruby`), frosted glass = things floating over the office (`--glass-*`, `--thick-*`), sunken wells = input fields/switches (`--well-*`). New things use these variables, never their own shadow recipe. **The ball `.orb` and the light running along an edge = AI only**; they move only while the AI works, steady orange = waiting for the user. Gradient text is still forbidden. New glass must use `var(--glass-blur)` (the power-saving mode turns the blur off by itself). See docs/ui.md "แสงเดียวทั้งแอป"
+- **The Dock has two halves, `.dk-wing`, with the assistant's ball `.oa-lift` between them** (24 Dec 2026): add buttons through `renderZones()`. Never write the whole `innerHTML` of `#zoneTabs`, or the ball disappears. See docs/ui.md "ลูกแก้วผู้ช่วยกลาง Dock"
+- **The screen beside the chat, `#chatDesk`, has a live web page inside**: never write its whole `innerHTML`, write only `.dk-main`. See docs/ui.md "จอเดียวข้างแชท"
+- **Class names clash across files** (twice on 24 Dec 2026): `.tm-body` in team.css laid out the terminal's steps sideways, and the chat's `.stop` (42px wide) squeezed the Stop buttons on the Server page. Use specific names (`.chat-stop`), put the container in front (`.team-flow .tm-body`) and search public/ for the name before using it. The test in `scripts/team.test.js` catches only `tm-`
+- **Icons come only from `ic(name)` in app.js, never an emoji as an icon** (unslop, 2 Dec 2026): emoji are fine only as content (speech in the office, games). No gradient text, and no looping animation on something that is not working. Details: docs/ui.md "unslop"
+- **A button with text never has an icon in front** (the user, 1 Dec 2026: "ไม่มีก็ไม่มีไปเลย", if there is none then none at all): no emoji/symbol (📤 ✨ ▶ ＋ ✓ ‹) or svg before the words on a button, including labels that change at run time. Show state in words (such as " · แจ้งแล้ว" instead of ✓). Icons are allowed only on icon-only buttons (✕, ‹ ›, toolbars) and on "←" back links. The topbar's `.btn-ico` shows only on screens <360px, where the words are hidden
+- **The task inbox is split by system (project)**: every task has a `home`. The page uses `inboxItems()` (the open system) / `inboxAll()` (all systems), the server uses `inHere(x)` / `planCandidates(sys)`. New code that reads inbox tasks must pick the right one. Details in `docs/inbox.md`
 
-## 7. งานค้างและไอเดีย
+## 7. What is left, and ideas
 
-**ยังไม่ได้ทดสอบ**
-- บน Windows จริง: launcher, shortcut, keep-awake
-- กับ Tailscale จริง
-- กับ Claude Code CLI จริงในทุก flow
-- ติดตั้ง PWA บนมือถือจริงหลังตั้ง flag
-- โหมดฝึกสอน (`public/tour.js`) บนมือถือจริง
-- AI Secretary และ Smart Assignment กับผู้ให้บริการจริง รวมถึงให้ Claude Code เรียก MCP `project_web` เองระหว่างทำงาน ดูขอบเขตที่ตรวจแล้วใน `docs/ui.md`
-- Live Preview กับเว็บงานจริงของผู้ใช้ และเว็บบนจอโต๊ะแบบจอเดียวหรือโน้ตบุ๊ก (ทดสอบแค่โต๊ะสองจอกับเว็บตัวอย่าง)
-- ติดตั้งจาก `DesksideOffice-Setup-0.4.0.exe` จริง
-- อนุญาตสด + แผนก่อนลงมือ ทดสอบกับ Claude Code จริงแค่เคสง่าย (haiku, 1 คำสั่ง) ยังไม่ได้ลองกับ Edit นอกโฟลเดอร์ WebFetch หรือ MCP tool อื่น
-- live diff / ย้อนการแก้ / ค่าใช้จ่าย กับ Claude Code CLI จริง (ทดสอบแค่โหมดจำลอง + unit test ของ `lib/changes.js`) โดยเฉพาะว่า CLI ส่ง `tool_use_result` มาหรือไม่
-- เทสต์ (CI) กับคำสั่งจริงบน Windows
-- Log work กับ Claude Code จริง (agent ใส่ [[LOG]] สม่ำเสมอไหม)
-- Web Push ส่งถึงมือถือจริง + ปุ่มอนุญาตใน notification (ทดสอบแค่เข้ารหัส/ลายเซ็น และ FCM ตอบ endpoint ปลอมแล้วลบเครื่องออก)
+**Not tested yet**
+- On real Windows: launcher, shortcut, keep-awake
+- With real Tailscale
+- With the real Claude Code CLI in every flow
+- Installing the PWA on a real phone after setting the flag
+- Practice mode (`public/tour.js`) on a real phone
+- AI Secretary and Smart Assignment with real providers, and Claude Code calling MCP `project_web` by itself while working. What was checked is in `docs/ui.md`
+- Live Preview with the user's real work site, and the page on the desk screen for one-monitor or laptop desks (only two-monitor desks with a sample site were tested)
+- Installing from the real `DesksideOffice-Setup-0.4.0.exe`
+- Live permissions + plan before work: tested with the real Claude Code only in a simple case (haiku, 1 command), not with an Edit outside the folder, WebFetch or other MCP tools
+- Live diff / undo / cost with the real Claude Code CLI (only mock mode + unit tests of `lib/changes.js`), above all whether the CLI sends `tool_use_result`
+- Tests (CI) with real commands on Windows
+- Log work with the real Claude Code (do agents write [[LOG]] consistently?)
+- Web Push reaching a real phone + the permission button in the notification (only encryption/signature were tested, and that FCM answers a fake endpoint and the device is then removed)
 
-**ถ้า IT ปิดการ publish ปฏิทิน**: ทำทาง Microsoft Graph API (ต้องให้ IT ลงทะเบียนแอป)
+**If IT turns off calendar publishing**: use the Microsoft Graph API (IT has to register the app)
 
-**ไอเดียที่เสนอไว้ ยังไม่ได้ทำ**
-- แฟ้มบนโต๊ะหัวหน้า + เหรียญตา (มีภาพร่างแล้ว รอผู้ใช้ตัดสินใจ ห้ามเริ่มเอง ต้องอยู่ในหน้าออฟฟิศเดิม)
-- แต่งห้องเอง (ลากวางเฟอร์นิเจอร์)
-- git worktree ต่อคน + PR ไปวางที่โต๊ะ reviewer
-- Whisper ในเครื่องแทน Web Speech
+**Ideas that were proposed, not built**
+- Folders on the boss's desk + seal coins (sketches exist, waiting for the user's decision, do not start on your own; must live in the existing office page)
+- Arrange the rooms yourself (drag and drop furniture)
+- A git worktree per person + the PR lands on the reviewer's desk
+- Local Whisper instead of Web Speech
