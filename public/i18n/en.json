@@ -4654,7 +4654,7 @@
 "files_8":"Files: {0}",
 "diff_from_that_time_files_may":"diff (from that time; files may have changed since): {0}",
 "to_see_another_run_in_full":"To see another run in full with its diff, call history again with that run's taskId",
-"if_this_task_changes_how_a":"If this task changes how a web page looks: before editing, call {0} when=before on the page you'll edit, and call it again with when=after once done (path e.g. /trip/create). The system attaches the images to {1} automatically, so there's no need to describe them.",
+"if_this_task_changes_how_a":"If this task changes how a web page looks: before editing, call {0} when=before on the page you'll edit, and call it again with when=after once done (path e.g. /orders/create). The system attaches the images to {1} automatically, so there's no need to describe them.",
 "no_task_in_progress_found":"No task in progress found",
 "enter_the_url_or_path_of":"Enter the url or path of the page to capture",
 "this_project_has_no_web_server":"This project has no web server set up yet (server button in the top bar). Enter a full URL, e.g. http://localhost:3000/path",

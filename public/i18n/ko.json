@@ -4654,7 +4654,7 @@
 "files_8":"파일: {0}",
 "diff_from_that_time_files_may":"diff(당시 기준이며 이후 파일이 바뀌었을 수 있음): {0}",
 "to_see_another_run_in_full":"다른 실행을 diff와 함께 전체로 보려면 해당 실행의 taskId로 history를 다시 호출하세요",
-"if_this_task_changes_how_a":"이 작업에서 웹 페이지 화면을 수정한다면: 수정 전에 수정할 페이지에 대해 {0} when=before를 호출하고, 수정 후 when=after로 다시 호출하세요(path 예: /trip/create). 시스템이 {1}에 이미지를 자동으로 첨부하므로 이미지를 설명할 필요는 없습니다",
+"if_this_task_changes_how_a":"이 작업에서 웹 페이지 화면을 수정한다면: 수정 전에 수정할 페이지에 대해 {0} when=before를 호출하고, 수정 후 when=after로 다시 호출하세요(path 예: /orders/create). 시스템이 {1}에 이미지를 자동으로 첨부하므로 이미지를 설명할 필요는 없습니다",
 "no_task_in_progress_found":"진행 중인 작업을 찾을 수 없습니다",
 "enter_the_url_or_path_of":"캡처할 페이지의 url 또는 path를 입력하세요",
 "this_project_has_no_web_server":"이 프로젝트에는 아직 웹 server가 설정되지 않았습니다(상단 바의 server 버튼). http://localhost:3000/path 같은 전체 URL을 입력하세요",

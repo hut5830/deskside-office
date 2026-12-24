@@ -39,6 +39,9 @@ lib/                 permission MCP server, diffs and undo, task inbox recipes, 
 public/office.js     the isometric office: layout, furniture, characters, walking, camera
 public/office3d.js   the 3D view (three.js)
 public/app.js        the UI: chat, tickets, meetings, review, settings, phone mode
+public/team.js       AI secretary, team setup and the Live Preview page (server side: lib/team.js, lib/live-preview.js)
+public/office-ai*.js the assistant's characters, in the scene and in the dock
+public/tour.js       practice mode for new users
 extension/           Chrome extension (MV3) for the task inbox
 windows/             Windows launcher, tray icon, shortcuts
 installer/           Windows installer (Inno Setup) and its build script

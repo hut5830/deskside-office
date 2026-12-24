@@ -4654,7 +4654,7 @@
 "files_8":"Archivos: {0}",
 "diff_from_that_time_files_may":"diff (de aquel momento; el archivo puede haber cambiado): {0}",
 "to_see_another_run_in_full":"Para ver otra ejecución completa con su diff: vuelve a llamar a history con el taskId de esa ejecución",
-"if_this_task_changes_how_a":"Si esta tarea cambia el aspecto de la web: antes de editar, llama a {0} when=before en la página que vas a cambiar; al terminar, vuelve a llamarlo con when=after (path, p. ej., /trip/create). El sistema adjunta las capturas para {1} automáticamente; no hace falta describirlas",
+"if_this_task_changes_how_a":"Si esta tarea cambia el aspecto de la web: antes de editar, llama a {0} when=before en la página que vas a cambiar; al terminar, vuelve a llamarlo con when=after (path, p. ej., /orders/create). El sistema adjunta las capturas para {1} automáticamente; no hace falta describirlas",
 "no_task_in_progress_found":"No se encontró ninguna tarea en curso",
 "enter_the_url_or_path_of":"Indica la url o el path de la página que quieres capturar",
 "this_project_has_no_web_server":"Este proyecto aún no tiene configurado el server web (botón server en la barra superior). Indica la URL completa, p. ej., http://localhost:3000/path",

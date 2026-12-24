@@ -4654,7 +4654,7 @@
 "files_8":"文件：{0}",
 "diff_from_that_time_files_may":"diff（当时的内容，文件之后可能已变化）：{0}",
 "to_see_another_run_in_full":"要查看其他轮次的完整内容和 diff：用该轮的 taskId 再次调用 history",
-"if_this_task_changes_how_a":"如果此任务会改动网页外观：修改前先对要改的页面调用 {0} when=before，改完后再调用一次 when=after（path 如 /trip/create）。系统会自动为{1}附上截图，无需描述图片",
+"if_this_task_changes_how_a":"如果此任务会改动网页外观：修改前先对要改的页面调用 {0} when=before，改完后再调用一次 when=after（path 如 /orders/create）。系统会自动为{1}附上截图，无需描述图片",
 "no_task_in_progress_found":"找不到进行中的任务",
 "enter_the_url_or_path_of":"请填写要截图页面的 url 或 path",
 "this_project_has_no_web_server":"此项目尚未设置网站 server（顶栏的 server 按钮）。请填写完整 URL，如 http://localhost:3000/path",

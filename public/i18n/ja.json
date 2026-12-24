@@ -4654,7 +4654,7 @@
 "files_8":"ファイル: {0}",
 "diff_from_that_time_files_may":"diff（当時のもの。ファイルはその後変わっている可能性があります）: {0}",
 "to_see_another_run_in_full":"他の実行を diff 付きですべて見るには、その実行の taskId を指定して history をもう一度呼び出してください",
-"if_this_task_changes_how_a":"このタスクでWebページの見た目を変える場合：編集前に、対象ページで {0} を when=before で呼び出し、編集後に when=after でもう一度呼び出してください（path の例：/trip/create）。画像はシステムが{1}に自動で添付するので、画像の説明は不要です",
+"if_this_task_changes_how_a":"このタスクでWebページの見た目を変える場合：編集前に、対象ページで {0} を when=before で呼び出し、編集後に when=after でもう一度呼び出してください（path の例：/orders/create）。画像はシステムが{1}に自動で添付するので、画像の説明は不要です",
 "no_task_in_progress_found":"進行中のタスクが見つかりません",
 "enter_the_url_or_path_of":"撮影するページの url または path を指定してください",
 "this_project_has_no_web_server":"このプロジェクトにはWebの server がまだ設定されていません（トップバーの server ボタン）。完全な URL を指定してください（例：http://localhost:3000/path）",

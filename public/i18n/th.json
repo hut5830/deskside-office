@@ -4654,7 +4654,7 @@
 "files_8":"ไฟล์: {0}",
 "diff_from_that_time_files_may":"diff (ตอนนั้น ไฟล์อาจเปลี่ยนไปแล้ว): {0}",
 "to_see_another_run_in_full":"ดูรอบอื่นเต็มพร้อม diff: เรียก history อีกครั้งด้วย taskId ของรอบนั้น",
-"if_this_task_changes_how_a":"ถ้างานนี้แก้หน้าตาหน้าเว็บ: ก่อนแก้เรียก {0} when=before ของหน้าที่จะแก้ แก้เสร็จเรียกอีกครั้ง when=after (path เช่น /trip/create) ระบบแนบภาพให้{1}เอง ไม่ต้องบรรยายภาพ",
+"if_this_task_changes_how_a":"ถ้างานนี้แก้หน้าตาหน้าเว็บ: ก่อนแก้เรียก {0} when=before ของหน้าที่จะแก้ แก้เสร็จเรียกอีกครั้ง when=after (path เช่น /orders/create) ระบบแนบภาพให้{1}เอง ไม่ต้องบรรยายภาพ",
 "no_task_in_progress_found":"ไม่พบงานที่กำลังทำอยู่",
 "enter_the_url_or_path_of":"ใส่ url หรือ path ของหน้าที่จะถ่าย",
 "this_project_has_no_web_server":"โปรเจกต์นี้ยังไม่ได้ตั้ง server ของเว็บ (ปุ่ม server บนแถบบน) ใส่ URL เต็ม เช่น http://localhost:3000/path",

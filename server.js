@@ -6211,7 +6211,7 @@ function shotBase(task) {
   const web = list.find(x => x.id === preferred) || list.find(x => /web|front|ui|client|portal|admin|site/i.test(`${x.id} ${x.name} ${x.dir}`)) || list[0];
   return web ? serviceRun(p, web.id)?.url || (web.port ? `http://localhost:${web.port}` : '') : '';
 }
-const shotRule = () => (shotBase() ? `ถ้างานนี้แก้หน้าตาหน้าเว็บ: ก่อนแก้เรียก ${SHOT_TOOL} when=before ของหน้าที่จะแก้ แก้เสร็จเรียกอีกครั้ง when=after (path เช่น /trip/create) ระบบแนบภาพให้${config.player.name}เอง ไม่ต้องบรรยายภาพ\n` : '');
+const shotRule = () => (shotBase() ? `ถ้างานนี้แก้หน้าตาหน้าเว็บ: ก่อนแก้เรียก ${SHOT_TOOL} when=before ของหน้าที่จะแก้ แก้เสร็จเรียกอีกครั้ง when=after (path เช่น /orders/create) ระบบแนบภาพให้${config.player.name}เอง ไม่ต้องบรรยายภาพ\n` : '');
 async function shotTake(agentId, j) {
   const r = rt[agentId];
   const task = r && r.current && tasks.find((x) => x.id === r.current);

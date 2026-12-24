@@ -44,7 +44,7 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `server.js` (~9200 บรรทัด) | HTTP + WebSocket, รัน claude CLI, tickets, meetings, delegation, projects, ปฏิทิน, การเข้าจากมือถือ |
+| `server.js` (~9300 บรรทัด) | HTTP + WebSocket, รัน claude CLI, tickets, meetings, delegation, projects, ปฏิทิน, การเข้าจากมือถือ |
 | `lib/permit-mcp.js` | MCP server (stdio, ไม่มี dependency) ที่ Claude Code เรียกผ่าน `--permission-prompt-tool mcp__office__ask` แล้ว POST ไป `/api/permit` รอหัวหน้าตอบ และเครื่องมือ `history` ให้ AI ค้นประวัติงานในออฟฟิศเอง (`/api/history`) กับ `code_map`/`code_search`/`code_impact` ให้ใช้แผนที่โค้ดเอง (`/api/code`) และ `worklog`/`worklog_edit` ให้จัด Log work (`/api/worklog`, แก้ต้องกดอนุญาต) และ `skill` เปิดคู่มือ skill ในเครื่องเมื่อจะใช้ (`/api/skill`, รายชื่อจาก `lib/skills.js`) ดู `docs/server.md` |
 | `lib/ai-accounts.js` | บัญชี AI: Sign in / Sign out / เพิ่ม / สลับบัญชีของ Claude Code และ Codex (โฟลเดอร์ต่อบัญชีใน `data/ai-accounts/` ผ่าน `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, ใส่ให้ทุกโปรแกรมผ่าน `childEnv()`) ดู `docs/providers.md` |
 | `lib/providers.js`, `lib/ai-http.js`, `lib/model-list.js` | ผู้ให้บริการ AI อื่นนอกจาก Claude (Codex, Gemini CLI, Ollama, Chat Completions API) รายชื่อโมเดลและ Effort ต่อโมเดล ปลายทางเพิ่มใน `data/ai-providers.json` ดู `docs/providers.md` |
@@ -61,13 +61,13 @@ npm run mock              # โหมดจำลอง ไม่เรียก
 | `scripts/` | เทสต์ unit และตัวแปลภาษา (`i18n-extract.js`, `i18n-translate.js` = `npm run i18n`) |
 | `AGENTS.md`, `GEMINI.md` | จุดเริ่มของ AI ตัวอื่นที่มาช่วยแก้ repo นี้ (ไม่อยู่ในตัวติดตั้ง) |
 | `lib/calendar.js` | อ่าน ICS ของ Outlook ด้วย node-ical (รองรับ RRULE, EXDATE, RECURRENCE-ID, TZID แบบ Windows) |
-| `public/office.js` (~10500) | ตัววาดออฟฟิศ isometric ทั้งหมด (vector ไม่มีรูปภาพ) ตัวละคร การเดิน กล้อง มินิแมพ |
+| `public/office.js` (~10600) | ตัววาดออฟฟิศ isometric ทั้งหมด (vector ไม่มีรูปภาพ) ตัวละคร การเดิน กล้อง มินิแมพ |
 | `public/office-ai.js`, `public/office-ai-art.js`, `public/office-ai-folk.js`, `public/office-ai.css` | ตัวละคร Office AI 10 ตัวในฉาก ลูกแก้วกลาง Dock และเวทีเลือกในตั้งค่า ดู [การเลือกตัวละครและสถานะงาน](docs/ui.md#ตัวละคร-office-ai) กับ [ตำแหน่งฐานในฉาก 2.5D และ 3D](docs/office.md#office-ai-position) |
 | `public/team.js`, `public/team.css` | AI Secretary, Smart Assignment และ Live Preview (อยู่ในจอข้างแชท `#chatDesk` แท็บ โค้ด \| เว็บ เปิดผ่าน `openWeb()` ใน app.js) ดู [ขั้นตอนและผลทดสอบ](docs/ui.md) |
 | `public/follow.js`, `public/follow-home.js` | Follow Task: แผงตามงานทีละสาย (กล้องซูมโต๊ะ ไทม์ไลน์ คำขออนุญาต) และฉากห้องที่บ้านนอกเวลางาน (SVG) ดู `docs/ui.md` "Follow Task" |
 | `public/tour.js` | โหมดฝึกสอนเต็มจอสำหรับคนเข้าครั้งแรก (ส่งงานหนึ่งใบ แล้วเลือกฝึกต่อได้อีก 5 เรื่อง) ขึ้นเองครั้งเดียว ไม่ใช่หน้าแรกของระบบ ดู `docs/ui.md` "โหมดฝึกสอน" |
 | `public/office3d.js` | มุมมอง 3D (three.js, โหลดเฉพาะตอนสลับเป็น 3D) ใช้ภาพวาด 2.5D ชุดเดิมเป็นพื้น ผนัง และการ์ด รายละเอียดใน `docs/office.md` "มุมมอง 3D" |
-| `public/app.js` (~13500) | UI: แชท, roster, tickets, meetings, feed, ปฏิทิน, ตั้งค่า, เสียง, มือถือ, ติดตั้ง PWA |
+| `public/app.js` (~13600) | UI: แชท, roster, tickets, meetings, feed, ปฏิทิน, ตั้งค่า, เสียง, มือถือ, ติดตั้ง PWA |
 | `public/index.html`, `style.css` | โครงหน้าและสไตล์ (dark navy, accent สีทอง #ffc845) |
 | `public/sw.js`, `manifest.webmanifest`, `icon*.png` | PWA (service worker แบบ passthrough + หน้าออฟไลน์) |
 | `site/index.html` | หน้าเว็บโปรเจกต์บน GitHub Pages (ไทย, dark) deploy ด้วย `.github/workflows/pages.yml` ซึ่งคัดลอกรูปจาก `.github/assets` และไอคอนเข้าไปตอน build ไม่อยู่ในตัวติดตั้ง |
@@ -126,6 +126,7 @@ Tailscale (เข้าโดยไม่ต้องใช้รหัสสำ
 - **ดีไซน์ "แสงเดียวทั้งแอป"** (ผู้ใช้เลือกจากภาพร่างและสั่ง "เอาทุกจุดเลย" 22 ธ.ค. 2026, แทนกฎเดิม "แบบนุ่ม ห้ามไล่สี/เรืองแสง"): วัสดุ 3 แบบจากตัวแปรใน style.css บล็อก "the lit look" (ท้ายไฟล์): เคลือบเงา = ปุ่ม (`--en`, ทอง `--gold`, แดง `--ruby`), กระจกฝ้า = ของที่ลอยเหนือออฟฟิศ (`--glass-*`, `--thick-*`), ร่องลึก = ช่องกรอก/สวิตช์ (`--well-*`) ของใหม่ใช้ตัวแปรเหล่านี้ ไม่คิดสูตรเงาเอง **ลูกแก้ว `.orb` และแสงวิ่งขอบ = AI เท่านั้น** ขยับเฉพาะตอน AI ทำงาน ส้มนิ่ง = รอผู้ใช้ ยังห้ามตัวอักษรไล่สี กระจกใหม่ต้องใช้ `var(--glass-blur)` (โหมดประหยัดเครื่องปิดเบลอให้เอง) ดู docs/ui.md "แสงเดียวทั้งแอป"
 - **Dock มีสองฝั่ง `.dk-wing` คั่นด้วยลูกแก้วผู้ช่วย `.oa-lift`** (24 ธ.ค. 2026): เพิ่มปุ่มผ่าน `renderZones()` ห้ามเขียน `innerHTML` ของ `#zoneTabs` ทั้งก้อน ลูกแก้วจะหาย ดู docs/ui.md "ลูกแก้วผู้ช่วยกลาง Dock"
 - **จอข้างแชท `#chatDesk` มีเว็บจริงอยู่ข้างใน** ห้ามเขียน `innerHTML` ทั้งก้อน เขียนเฉพาะ `.dk-main` ดู docs/ui.md "จอเดียวข้างแชท"
+- **ชื่อ class ชนกันข้ามไฟล์** (24 ธ.ค. 2026 เจอ 2 ครั้ง): `.tm-body` ใน team.css ทำขั้นตอนใน terminal เรียงแนวนอน และ `.stop` ของแชท (กว้าง 42px) บีบปุ่ม Stop ในหน้า Server ตั้งชื่อให้เฉพาะ (`.chat-stop`) ใส่กล่องนำหน้า (`.team-flow .tm-body`) และค้นชื่อใน public/ ก่อนใช้ เทสต์ใน `scripts/team.test.js` จับเฉพาะ `tm-`
 - **ไอคอนใช้ `ic(name)` ใน app.js เท่านั้น ห้ามใช้ emoji เป็นไอคอน** (unslop 2 ธ.ค. 2026): emoji ได้เฉพาะเนื้อหา (คำพูดในออฟฟิศ เกม) ห้ามตัวอักษรไล่สี อนิเมชันวนกับของที่ไม่ได้กำลังทำงาน รายละเอียด docs/ui.md "unslop"
 - **ปุ่มที่มีข้อความ ห้ามมีไอคอนนำหน้า** (ผู้ใช้สั่ง 1 ธ.ค. 2026 "ไม่มีก็ไม่มีไปเลย"): ไม่ใส่ emoji/สัญลักษณ์ (📤 ✨ ▶ ＋ ✓ ‹) หรือ svg หน้าคำบนปุ่ม รวมถึงป้ายที่เปลี่ยนตอนรัน สถานะใช้คำ (เช่น " · แจ้งแล้ว" แทน ✓) ไอคอนใช้ได้เฉพาะปุ่มที่มีแต่ไอคอน (✕, ‹ ›, แถบเครื่องมือ) และลิงก์ย้อนกลับ "←" topbar `.btn-ico` แสดงเฉพาะจอ <360px ที่ซ่อนคำ
 - **กล่องงานเข้าแยกตามระบบ (โปรเจกต์)**: งานแต่ละงานมี `home`; หน้าเว็บใช้ `inboxItems()` (ระบบที่เปิดอยู่) / `inboxAll()` (ทุกระบบ), server ใช้ `inHere(x)` / `planCandidates(sys)` ของใหม่ที่อ่านงานในกล่องต้องเลือกให้ถูกตัว รายละเอียดใน `docs/inbox.md`
@@ -139,6 +140,8 @@ Tailscale (เข้าโดยไม่ต้องใช้รหัสสำ
 - ติดตั้ง PWA บนมือถือจริงหลังตั้ง flag
 - โหมดฝึกสอน (`public/tour.js`) บนมือถือจริง
 - AI Secretary และ Smart Assignment กับผู้ให้บริการจริง รวมถึงให้ Claude Code เรียก MCP `project_web` เองระหว่างทำงาน ดูขอบเขตที่ตรวจแล้วใน `docs/ui.md`
+- Live Preview กับเว็บงานจริงของผู้ใช้ และเว็บบนจอโต๊ะแบบจอเดียวหรือโน้ตบุ๊ก (ทดสอบแค่โต๊ะสองจอกับเว็บตัวอย่าง)
+- ติดตั้งจาก `DesksideOffice-Setup-0.4.0.exe` จริง
 - อนุญาตสด + แผนก่อนลงมือ ทดสอบกับ Claude Code จริงแค่เคสง่าย (haiku, 1 คำสั่ง) ยังไม่ได้ลองกับ Edit นอกโฟลเดอร์ WebFetch หรือ MCP tool อื่น
 - live diff / ย้อนการแก้ / ค่าใช้จ่าย กับ Claude Code CLI จริง (ทดสอบแค่โหมดจำลอง + unit test ของ `lib/changes.js`) โดยเฉพาะว่า CLI ส่ง `tool_use_result` มาหรือไม่
 - เทสต์ (CI) กับคำสั่งจริงบน Windows
