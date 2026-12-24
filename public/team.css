@@ -79,7 +79,7 @@
 .tm-address select[hidden] { display: none; }
 .tm-address input { flex: 1; }
 .tm-address .btn { flex: none; }
-.team-flow .tm-foot small { flex: 1 1 130px; }
+.team-flow .tm-foot small { flex: 1 1 130px; font-family: var(--ui); }
 @media (max-width: 930px) {
   .team-flow { --rail: 328px; }
   .tm-view { gap: 8px; padding: 9px; }

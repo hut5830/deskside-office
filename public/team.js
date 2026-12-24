@@ -37,7 +37,7 @@ window.mountTeam = function mountTeam(api) {
   let behind, behindTimer, deskTimer, deskAt = 0, told;
   function flow() { packet('pause', { paused: document.hidden || (!!waiting && !behind), slow: !!behind }); }
   function toDesk() {
-    if (deskTimer || !frame) return;
+    if (deskTimer || !frame || frame.outside) return;   // never someone's sign-in page on the desk
     deskTimer = setTimeout(() => {
       deskTimer = 0;
       deskAt = Date.now();
@@ -261,10 +261,11 @@ window.mountTeam = function mountTeam(api) {
   function syncTools() {
     if (page !== 'preview') return;
     $('[data-team="tab"]').disabled = !local() || run()?.status !== 'running' || !run().url;
-    $('.tm-capture').innerHTML = btn('save', 'เก็บภาพ', '', !frame || before) +
+    $('.tm-capture').innerHTML = btn('save', 'เก็บภาพ', '', !frame || before || !!frame.outside) +
       btn('before', 'ก่อนแก้', before ? 'tm-on' : '', !frozen) + btn('after', 'สด', !before ? 'tm-on' : '');
-    $('.tm-modes').innerHTML = btn('interact', 'ใช้งานเว็บ', !inspect ? 'tm-on' : '', before) + btn('inspect', 'จิ้มจุดให้แก้', inspect ? 'tm-on' : '', before);
-    $('.tm-foot small').textContent = before ? 'ภาพที่เก็บไว้ก่อนแก้' : inspect ? 'จิ้มจุดที่อยากแก้ แล้วพิมพ์บอกในแชท' : 'คลิกและพิมพ์มีผลกับเว็บจริง';
+    $('.tm-modes').innerHTML = btn('interact', 'ใช้งานเว็บ', !inspect ? 'tm-on' : '', before) + btn('inspect', 'จิ้มจุดให้แก้', inspect ? 'tm-on' : '', before || !!frame?.outside) +
+      (frame?.popup ? btn('closeTab', 'ปิดแท็บนี้') : '');
+    $('.tm-foot small').textContent = frame?.outside ? [`นอก Server: ${frame.outside}`, 'คลิกและพิมพ์มีผลกับเว็บจริง'].join(' · ') : before ? 'ภาพที่เก็บไว้ก่อนแก้' : inspect ? 'จิ้มจุดที่อยากแก้ แล้วพิมพ์บอกในแชท' : 'คลิกและพิมพ์มีผลกับเว็บจริง';
     $('.tm-frame').classList.toggle('tm-inspect', !!inspect && !before);
   }
   function drawPoint() {
@@ -322,14 +323,14 @@ window.mountTeam = function mountTeam(api) {
       api.pickPoint({ agentId: agent, ticketId, no: job()?.no, label: point.selector + ' · ' + point.path,
         text: 'Live Preview · ' + service()?.name + ' · ' + point.path + ' · ' + point.width + '×' + point.height + ' · (' + point.x + ', ' + point.y + ') · ' + point.selector });
     } else if (msg.image) {
-      const changed = !frame || frame.path !== msg.path || frame.width !== msg.width;
+      const changed = !frame || frame.path !== msg.path || frame.width !== msg.width || frame.outside !== msg.outside || frame.popup !== msg.popup;
       frame = msg;
       toDesk();
       if (changed) {
         point = null;
         before = false;
-        path = frame.path;
-        frozen = saved.get(snapshotKey());
+        if (frame.outside) inspect = false; else path = frame.path;
+        frozen = frame.outside ? null : saved.get(snapshotKey());
         $('.tm-empty').textContent = '';
         $('.tm-frame').hidden = false;
         $('.tm-frame').style.aspectRatio = msg.width + '/' + msg.height;
@@ -463,6 +464,7 @@ window.mountTeam = function mountTeam(api) {
     if (key === 'start') return request('start',{ text:brief, lead:plan.lead, qa:peerEnabled() ? plan.qa : '', planFirst });
     if (key === 'launch') return send({ t:'srv-start', projectId:scope, serviceId });
     if (key === 'retry') return connect();
+    if (key === 'closeTab') return packet('closeTab');
     if (key === 'go') {
       path = $('[data-field="path"]').value.trim() || '/';
       if (!path.startsWith('/') || path.startsWith('//')) { path = '/'; return toast('ใส่เส้นทางที่เริ่มด้วย /'); }

@@ -88,6 +88,65 @@ test('A closed or superseded viewer never emits frames for an old project', asyn
   preview.reset();
 });
 
+// the sign-in of a real site: it leaves the Server, or opens a tab of its own, and comes back
+const chrome = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(f => f && require('node:fs').existsSync(f));
+test('A sign-in outside the Server is shown, in the same tab or in a new one, and comes back', { skip: !chrome && 'no Chrome', timeout: 90000 }, async () => {
+  const http = require('node:http');
+  const serve = page => new Promise(resolve => {
+    const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<style>a,button{position:fixed;left:0;width:300px;height:80px}</style>' + page(q.url)); });
+    srv.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+  let site, sso;
+  const at = srv => 'http://127.0.0.1:' + srv.address().port;
+  site = await serve(url => url === '/home' ? '<h1>in</h1>' :
+    '<a style="top:0" href="' + at(sso) + '/same?code=secret">go</a><button style="top:100px" onclick="window.open(\'' + at(sso) + '/popup\')">popup</button>' +
+    '<a style="top:200px" target="_blank" href="/home">blank</a><script>onmessage=()=>{location="/home"}</script>');
+  sso = await serve(url => url.startsWith('/same') ? '<a style="top:0" href="' + at(site) + '/home">back</a>' : '<button style="top:0" onclick="opener.postMessage(1,\'*\');window.close()">ok</button>');
+  const seen = [], ws = { isLocal: true, bufferedAmount: 0 };
+  const preview = createLivePreview({ binary: () => chrome, env: () => process.env, current: () => true,
+    target: async () => ({ url: at(site) }), send: (_, m) => seen.push(m) });
+  const until = async (what, ok) => {
+    for (let i = 0; i < 150; i++) {
+      const bad = seen.find(m => m.error || m.warning);
+      assert.ok(!bad, what + ': ' + (bad?.error || bad?.warning));
+      const last = seen.filter(m => m.image).pop();
+      if (last && ok(last)) return last;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    const last = seen.filter(m => m.image).pop();
+    assert.fail(what + ' never came, last ' + JSON.stringify({ ...last, image: undefined }));
+  };
+  const act = m => preview.handle(ws, { token: 'a', ...m });
+  const click = async y => { act({ action: 'down', x: 50, y }); act({ action: 'up', x: 50, y }); };
+  const host = new URL(at(sso)).host;
+  const login = m => m.path === '/login' && !m.outside && !m.popup;
+  try {
+    preview.handle(ws, { action: 'open', token: 'a', path: '/login', device: 'mobile' });
+    await until('login', login);
+    await click(40);
+    const out = await until('outside page', m => m.outside === host && !m.popup);
+    assert.ok(!JSON.stringify(out).includes('secret'));
+    await click(40);
+    await until('back', m => m.path === '/home' && !m.outside);
+    act({ action: 'navigate', path: '/login' });
+    await until('login again', login);
+    await click(140);
+    await until('popup', m => m.popup && m.outside === host);
+    await click(40);
+    await until('signed in by the popup', m => m.path === '/home' && !m.popup && !m.outside);
+    act({ action: 'navigate', path: '/login' });
+    await until('login a third time', login);
+    await click(240);
+    await until('a tab of the same site', m => m.popup && m.path === '/home' && !m.outside);
+    act({ action: 'closeTab' });
+    await until('the first tab again', login);
+  } finally {
+    preview.reset();
+    site.closeAllConnections(); sso.closeAllConnections(); site.close(); sso.close();
+  }
+});
+
 test('team.css never styles the terminal window, which uses tm- names too', () => {
   const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../public', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const app = new Set(read('app.js').match(/\btm-[a-z]+/g));
