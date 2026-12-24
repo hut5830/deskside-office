@@ -57,6 +57,12 @@ The [Chrome extension](#chrome-extension) does the reading, on the pages you alr
 2. **Pull with one click,** or automatically every morning. The AI suggests who takes which task.
 3. **Report back.** When a task is done, a summary is pasted into the task page's comment box. You press send.
 
+## Plan and check work from the office
+
+Pick your assistant from ten characters in **Settings → AI assistant**, where you also choose which AI and model it runs on: robots, a living globe, a butler, a black cat, an owl and more. Type an order in the AI Secretary panel and press **Assign to team**: AI splits it, you check who gets what, and your assistant goes to each teammate to hand it over. Mochi is the default, and you can try each one's gestures before you save. Click the assistant beside the globe to follow live work or review a request. Your browser remembers the character without changing the team’s AI model.
+
+Click the assistant in the middle of the dock to open **AI Secretary** and ask about the current project's queue. **Smart Assignment** suggests a lead and reviewer. Adjust the team before starting the ticket. On the office computer, **Live Preview** opens the actual site next to the chat, in the same screen as the code being edited (tabs for code and web). Clicks and form submissions are real. To ask for a change, pick a spot on the page and type what you want in the chat. Use `PORT` or `{port}` in the service command so a busy port can be replaced safely.
+
 ## What else you get
 
 <p align="center">
@@ -137,7 +143,7 @@ What it can read, and why: [extension/README.md](extension/README.md).
 
 **Safety.** Agents edit real files, so keep your project in git. Allow commands one by one (like `Bash(npm test:*)`) instead of "allow everything", and treat the phone QR code like a password. Some features you switch on yourself keep a key or a token. Exactly what is kept, where, and how to block `.env`: [SECURITY.md](SECURITY.md).
 
-**Cost.** Every task, chat message and meeting turn is a Claude Code run on your plan's quota or API credits. Most of the team starts on Opus; choose a lighter model in Settings → **โมเดล**. One thing runs by itself: a short tech-news search each morning.
+**Cost.** Every task, chat message and meeting turn is a Claude Code run on your plan's quota or API credits. Most of the team starts on Opus; choose a lighter model in Settings → **AI และบัญชี**. One thing runs by itself: a short tech-news search each morning.
 
 <details>
 <summary><b>What leaves your computer</b></summary>
@@ -173,7 +179,7 @@ Anything else: [open an issue](https://github.com/hut5830/deskside-office/issues
 
 ## More
 
-[User guide (Thai)](docs/manual.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
+[User guide (Thai)](docs/manual.md) · [Contributing](CONTRIBUTING.md) · [For AI assistants](AGENTS.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
 
 This is an independent project, not made by or affiliated with Anthropic.
 

@@ -119,6 +119,19 @@
   function faceRect(c, F, u, v, w, h, fill, stroke = null) {
     poly(c, [F(u, v), F(u + w, v), F(u + w, v + h), F(u, v + h)], fill, stroke);
   }
+  // a picture on a screen's face, inside its frame: fills it when the shapes are close, else whole with dark sides (a phone page)
+  function facePicture(c, F, img) {
+    faceRect(c, F, 0.04, 0.07, 0.92, 0.86, '#0a1222', null);
+    const o = F(0.04, 0.93), ux = F(0.96, 0.93), vy = F(0.04, 0.07), bh = 100;
+    const bw = bh * Math.hypot(ux[0] - o[0], ux[1] - o[1]) / Math.max(1e-6, Math.hypot(vy[0] - o[0], vy[1] - o[1]));
+    const sx = bw / img.width, sy = bh / img.height, k = Math.max(sx, sy) / Math.min(sx, sy) < 1.35 ? Math.max(sx, sy) : Math.min(sx, sy);
+    c.save();
+    c.transform((ux[0] - o[0]) / bw, (ux[1] - o[1]) / bw, (vy[0] - o[0]) / bh, (vy[1] - o[1]) / bh, o[0], o[1]);
+    c.beginPath(); c.rect(0, 0, bw, bh); c.clip();
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, (bw - img.width * k) / 2, (bh - img.height * k) / 2, img.width * k, img.height * k);
+    c.restore();
+  }
   function cyl(c, x, y, z, r, h, side, top, stroke = LINE) {
     if (REC_3D) REC_3D.push([x - r, y - r, z, 2 * r, 2 * r, h, 1]);
     const [bx, by] = P(x, y, z), [, ty] = P(x, y, z + h);
@@ -3598,7 +3611,13 @@
     }
   }
 
+  // the Live Preview page on this person's first screen (Office.setDeskWeb)
+  const deskWebOf = (a) => (a && Office.deskWeb && Office.deskWeb.id === a.id ? Office.deskWeb : null);
   function screenState(a, t) {
+    const web = deskWebOf(a);
+    return web ? 'web' + web.v + screenStateOwn(a, t) : screenStateOwn(a, t);
+  }
+  function screenStateOwn(a, t) {
     if (!a) return 'none';
     if (Office.taskCam?.id === a.id && Office.taskCam.monitor) return 'follow:' + Office.taskCam.monitor;
     if (a.meeting && !a.current) return 'meet';
@@ -3655,7 +3674,8 @@
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.onWorkHours = opts.onWorkHours;
-      Object.assign(this, { onSelect: opts.onSelect, onTalk: opts.onTalk, onNear: opts.onNear, onFps: opts.onFps, onObject: opts.onObject, onDiff: opts.onDiff, onScene: opts.onScene });
+      this.onOfficeFrame = opts.onOfficeFrame;
+      Object.assign(this, { onSelect: opts.onSelect, onTalk: opts.onTalk, onNear: opts.onNear, onFps: opts.onFps, onObject: opts.onObject, onDiff: opts.onDiff, onDeskWeb: opts.onDeskWeb, onScene: opts.onScene });
       window.addEventListener('pagehide', () => this.posSave());
       this.updateWork();
       const layer = (blend) => {
@@ -3735,7 +3755,7 @@
         if (this.decorEdit) { this.decorHover(e); return; }
         const id = this.hitTest(e);
         if (id !== this.hover) { this.hover = id; this.wake(); }
-        canvas.style.cursor = id ? 'pointer' : 'default';
+        canvas.style.cursor = id || this.deskWebAt(e) ? 'pointer' : 'default';
         this.updateHover(id ? null : e);
       });
       canvas.addEventListener('mouseleave', () => { this.hover = null; this.hoverTile = null; this.hoverPath = null; this.wake(); });
@@ -3789,7 +3809,7 @@
           this.lastFrameAt = now;
           this.t += dt;
           // one frame that throws used to end the loop for good: the office froze while the page around it still worked
-          try { this.tick(dt); } catch (e) { this.fault(e, 'frame'); }
+          try { this.tick(dt); this.onOfficeFrame?.(); } catch (e) { this.fault(e, 'frame'); }
           this.frameMs = this.frameMs * 0.9 + (performance.now() - now) * 0.1;
           this.fpsFrames++;
           if (now - this.fpsAt >= 1000) {
@@ -4111,6 +4131,31 @@
     },
     setLaptopOpen(on) { if (this.laptopOpen !== !!on) { this.laptopOpen = !!on; this.wake(); } },
     // the notebook covers the office: the walking keys stop (and a key held down when it opened lets go)
+    // Live Preview on the desk of the person it belongs to: a small copy of the latest picture; null = off
+    setDeskWeb(id, img) {
+      if (!id && !this.deskWeb) return;
+      if (id) {
+        const w = Math.min(560, img.width), cv = document.createElement('canvas');
+        cv.width = w; cv.height = Math.round(img.height * w / img.width);
+        const g = cv.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, cv.width, cv.height);
+        this.deskWeb = { id, img: cv, v: ((this.deskWeb && this.deskWeb.v) || 0) + 1 };
+      } else this.deskWeb = null;
+      this.wake();
+    },
+    // is the pointer on that screen?
+    deskWebAt(e) {
+      const web = this.deskWeb, a = web && this.agents.get(web.id);
+      if (!a || !this.world || !this.view || this.scene === 'village') return null;
+      const d = this.world.dyns.find((x) => x.o && x.o.type === 'desk' && x.o.owner === a.id);
+      if (!d) return null;
+      const [dx, dy, z, w, h] = PC_FACES[pcOf(a)][0];
+      const at = (u, v) => this.scr(d.o.x + dx + u * w, d.o.y + dy, z + v * h + (d.el || 0));
+      const r = this.canvas.getBoundingClientRect(), x = (e.clientX - r.left) * this.dpr, y = (e.clientY - r.top) * this.dpr;
+      const q = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)], side = q.map((p, i) => { const n = q[(i + 1) % 4]; return Math.sign((n[0] - p[0]) * (y - p[1]) - (n[1] - p[1]) * (x - p[0])); });
+      return side.every((v) => v >= 0) || side.every((v) => v <= 0) ? a.id : null;
+    },
     setCover(on) { this.uiCover = !!on; if (on) this.keys = {}; },
     // what G does with the notebook here: pick it up from the table, or put it down on the nearest free table
     lapTarget() {
@@ -4515,6 +4560,40 @@
     visit(from, to, reason) { const ch = this.chars.get(from); if (ch && this.chars.has(to)) ch.visits.push({ to, reason }); this.wake(); },
     // a bubble over someone (standup lines, a reply being read out)
     say(id, text, dur = 4) { const ch = this.chars.get(id); if (ch) { ch.speak(text, dur); this.wake(); } },
+    // the assistant's round (office-ai.js): steps from a point to a free tile beside someone, or to a point. null = gone home, or no way
+    wayTo(from, to) {
+      const w = this.world, sx = Math.floor(from.x), sy = Math.floor(from.y);
+      if (!w || this.scene !== 'office') return null;
+      if (typeof to === 'object') return findPath(w, sx, sy, Math.floor(to.x), Math.floor(to.y));
+      const ch = this.chars.get(to);
+      if (!ch || ch.away) return null;
+      const cx = Math.floor(ch.x), cy = Math.floor(ch.y);
+      const beside = (list) => list.map(([dx, dy]) => [cx + dx, cy + dy])
+        .filter(([x, y]) => w.block[y] && w.block[y][x] === false && (x === cx || !w.edges.has(`${Math.max(x, cx)},${cy},W`)) && (y === cy || !w.edges.has(`${cx},${Math.max(y, cy)},N`)))
+        .map(([x, y]) => findPath(w, sx, sy, x, y)).filter(Boolean).sort((a, b) => a.length - b.length)[0];
+      return beside([[0, 1], [1, 0], [0, -1], [-1, 0]]) || beside([[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [2, 0]]) || null;
+    },
+    // zoomed in: keep the assistant in view on its round. null gives the camera back; dragging the view ends it too
+    watch(pos) {
+      const w = this.watching;
+      if (!pos) {
+        this.watching = null;
+        if (w && this.camTarget === w.at) Object.assign(this, { camTarget: w.camTarget || (w.follow ? null : w.cam), follow: w.follow });
+        return;
+      }
+      if (this.zoom <= 1.01 || w && this.camTarget !== w.at) return;
+      const [x, y] = PE(pos.x, pos.y, 0.8);
+      if (w) return void Object.assign(w.at, { x, y });
+      this.watching = { at: { x, y }, camTarget: this.camTarget, follow: this.follow, cam: { ...this.cam } };
+      this.camTarget = this.watching.at;
+    },
+    // they stop, turn to whoever is telling them, and answer
+    told(id, at, text) {
+      const ch = this.chars.get(id);
+      if (!ch || ch.away) return;
+      if (ch.mode === 'stand') { ch.faceToward(at); ch.timer = Math.max(ch.timer || 0, 2.5); }
+      this.say(id, text, 3.2);
+    },
     // someone walks over to stand next to you; then() once they are there. false = busy or no way through
     summon(id, then) {
       const ch = this.chars.get(id), p = this.player, w = this.world;
@@ -4872,6 +4951,8 @@
     handleClick(e) {
       if (!this.world || !this.view) return;
       if (this.decorEdit) { this.decorClick(e); return; }
+      const web = this.deskWebAt(e);
+      if (web && this.onDeskWeb) { this.onDeskWeb(web); return; }
       const id = this.hitTest(e);
       if (id) {
         if (this.onSelect) this.onSelect(id);
@@ -5576,7 +5657,7 @@
       const W = Math.max(1, Math.round(this.canvas.width * res)), H = Math.max(1, Math.round(this.canvas.height * res));
       const on = dark > 0.02 ? this.world.lights.filter((L) => {
         if (lightsOff && !LIT_WHEN_OFF.has(L.kind)) return false;
-        if (L.kind === 'monitor') { const a = this.agents.get(L.owner); return a && a.status === 'working' && a.current; }
+        if (L.kind === 'monitor') { const a = this.agents.get(L.owner); return a && ((a.status === 'working' && a.current) || deskWebOf(a)); }
         if (L.kind === 'tv' && L.r > 2.1) return !!(this.meeting && this.meeting.status === 'live');
         if (L.kind === 'ci') return !!(this.ci && /pass|fail|running/.test(this.ci.status));
         return true;
@@ -9396,12 +9477,14 @@
     }
   }
   // the computer on a desk: two monitors (unset), one wide monitor, a laptop, or a laptop beside a monitor
-  const PC_SCREENS = {
-    dual: (x, y) => [[southFace(x + 0.22, y + 0.35, 0.92, 0.76, 0.46), 0], [southFace(x + 1.02, y + 0.35, 0.92, 0.76, 0.46), 1]],
-    single: (x, y) => [[southFace(x + 0.42, y + 0.35, 0.9, 1.16, 0.6), 1]],
-    laptop: (x, y) => [[southFace(x + 0.63, y + 0.44, 0.83, 0.74, 0.42), 1]],
-    laptopmon: (x, y) => [[southFace(x + 0.22, y + 0.35, 0.92, 0.76, 0.46), 0], [southFace(x + 1.1, y + 0.44, 0.83, 0.62, 0.36), 1]],
+  // each screen: x and y from the desk's corner, bottom z, width, height, side (0 = the main one's twin, 1 = the main one)
+  const PC_FACES = {
+    dual: [[0.22, 0.35, 0.92, 0.76, 0.46, 0], [1.02, 0.35, 0.92, 0.76, 0.46, 1]],
+    single: [[0.42, 0.35, 0.9, 1.16, 0.6, 1]],
+    laptop: [[0.63, 0.44, 0.83, 0.74, 0.42, 1]],
+    laptopmon: [[0.22, 0.35, 0.92, 0.76, 0.46, 0], [1.1, 0.44, 0.83, 0.62, 0.36, 1]],
   };
+  const PC_SCREENS = Object.fromEntries(Object.entries(PC_FACES).map(([k, l]) => [k, (x, y) => l.map(([dx, dy, z, w, h, side]) => [southFace(x + dx, y + dy, z, w, h), side])]));
   const pcOf = (a) => (a && PC_SCREENS[a.pc] ? a.pc : 'dual');
   function drawMonitor(c, mx, y, w, h, z = 0.92) {
     const cx = mx + w / 2;
@@ -9449,16 +9532,16 @@
   }
 
   function drawDeskScreens(c, o, a, t, away) {
-    const pc = pcOf(a), screens = PC_SCREENS[pc](o.x, o.y);
+    const pc = pcOf(a), screens = PC_SCREENS[pc](o.x, o.y), web = deskWebOf(a);
     if (pc === 'laptop' || pc === 'laptopmon') {
-      if (pc === 'laptopmon') drawScreen(c, screens[0][0], t, a, 0);
+      if (pc === 'laptopmon') { if (web) facePicture(c, screens[0][0], web.img); else drawScreen(c, screens[0][0], t, a, 0); }
       if (away) return;   // the owner has it with them
       if (pc === 'laptop') drawLaptop(c, o.x + 0.6, o.y, 0.8, 0.42); else drawLaptop(c, o.x + 1.08, o.y, 0.66, 0.36);
       const [F, side] = screens[screens.length - 1];
-      drawScreen(c, F, t + side * 0.37, a, side);
+      if (web && pc === 'laptop') facePicture(c, F, web.img); else drawScreen(c, F, t + side * 0.37, a, side);
       return;
     }
-    screens.forEach(([F, side]) => drawScreen(c, F, t + side * 0.37, a, side));
+    screens.forEach(([F, side], i) => { if (web && !i) facePicture(c, F, web.img); else drawScreen(c, F, t + side * 0.37, a, side); });
   }
   // your own notebook standing on a table: its screen shows the app (bright while you have it open)
   function lapSpot(o) {

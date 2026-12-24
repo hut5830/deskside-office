@@ -22,11 +22,13 @@ Thanks for helping. Issues and pull requests are welcome, in English or Thai (à¸
 
 - Every area has notes in `docs/` (written in Thai). Read the note for the area you change, for example
   `docs/office.md` before you edit `public/office.js`. `CLAUDE.md` has the short version and the known pitfalls.
+- Working with an AI assistant? Codex, Cursor and others read `AGENTS.md`, Gemini CLI reads `GEMINI.md`, Claude Code reads
+  `CLAUDE.md`. Point any other tool to `AGENTS.md`.
 - For a big change, open an issue first so we can agree on the approach.
 - The UI is in Thai. Keep new UI text in Thai. Technical terms can stay in English.
 - No build step and no framework: plain Node.js on the server, vanilla JS in the browser.
   Pin any new npm package to an exact version that has been out for at least two weeks.
-- Follow the look of the app: soft surfaces, rounded corners, no gradients or glow,
+- Follow the look of the app: use the "lit look" variables in `public/style.css` for buttons, glass and wells, no gradient text,
   icons only through `ic()` in `public/app.js`, and no icons on buttons that have text.
 
 ## Project layout
@@ -41,7 +43,8 @@ extension/           Chrome extension (MV3) for the task inbox
 windows/             Windows launcher, tray icon, shortcuts
 installer/           Windows installer (Inno Setup) and its build script
 docs/                developer notes, one file per area (in Thai); docs/manual.md is the full user guide
-CLAUDE.md            what Claude Code needs to know to work on this repo (in Thai)
+CLAUDE.md            what an AI needs to know to work on this repo (in Thai)
+AGENTS.md            where any other AI starts: first steps, hard rules, how to test (in Thai)
 ```
 
 Settings live in `office.config.json` (created from `office.config.example.json` on first run) and state in `data/`.

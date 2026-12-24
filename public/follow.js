@@ -223,7 +223,7 @@ else window.mountFollowTask = function mountFollowTask(api) {
       <div class="ft-output">${live ? `<p>${esc(brief(live, 320))}</p>` : ''}${preview}
       ${desc ? `<pre>${esc(brief(desc.code, 420))}</pre>` : ''}${output ? `<pre>${esc(output)}</pre>` : ''}
       ${result ? `<p>${esc(brief(result, 520))}</p>` : ''}</div>
-      <footer>${button('term', 'เปิด terminal', 'monitor')}${button('diff', 'ดูที่แก้ทั้งหมด', 'file')}</footer>`);
+      <footer><button type="button" class="btn small" data-ft="preview">Live Preview</button>${button('term', 'เปิด terminal', 'monitor')}${button('diff', 'ดูที่แก้ทั้งหมด', 'file')}</footer>`);
     $('.ft-output').scrollTop = scroll;
   }
   function render() {
@@ -310,6 +310,7 @@ else window.mountFollowTask = function mountFollowTask(api) {
       case 'choose': close(); pick(true); break;
       case 'diff': openDiff(t.ticketId ? { ticketId: t.ticketId } : { taskId: t.id }); break;
       case 'review': openReview(tk.id); break;
+      case 'preview': api.preview(tk?.id, a.id); break;
       case 'term': openTerm(a.id, t.id); break;
       case 'chat': close(); openChat(a.id, 'office'); break;
     }

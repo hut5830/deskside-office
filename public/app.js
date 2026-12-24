@@ -182,7 +182,7 @@
   }
   const money = (n) => (n ? `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}` : '');
   const roomName = (id) => ((state.config && state.config.rooms.find((r) => r.id === id)) || {}).name || id;
-  const agentName = (id) => (state.agents.get(id) || {}).name || (id === 'user' ? (state.config ? state.config.player.name : 'คุณ') : id === 'brain' ? 'AI ศูนย์กลางระบบ' : id === 'translate' ? 'แปล Log work' : id === 'inbox' ? 'AI เรียนรู้เว็บงาน' : id === 'commit' ? 'AI เขียนข้อความ commit' : id === 'plan' ? 'AI จัดแผนงานเข้า' : id || 'ไม่มีคนรับ');
+  const agentName = (id) => (state.agents.get(id) || {}).name || (id === 'user' ? (state.config ? state.config.player.name : 'คุณ') : id === 'secretary' ? 'เลขา AI' : id === 'brain' ? 'AI ศูนย์กลางระบบ' : id === 'translate' ? 'แปล Log work' : id === 'inbox' ? 'AI เรียนรู้เว็บงาน' : id === 'commit' ? 'AI เขียนข้อความ commit' : id === 'plan' ? 'AI จัดแผนงานเข้า' : id || 'ไม่มีคนรับ');
   const stChip = (s) => `<span class="st st-${s}">${STATUS[s] || s}</span>`;
   const opts = (map, sel) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
 
@@ -301,6 +301,8 @@
     ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } bootMessage(m); };
     ws.onclose = () => {
       if (state.quitting) return;
+      companion.offline();
+      team.reset();
       followTask.offline();
       // These reads can't receive a reply on a replacement socket. Allow a fresh request.
       for (const [id, reply] of state.pending) {
@@ -316,6 +318,7 @@
   }
 
   function handle(msg) {
+    if (msg.t === 'live') return team.live(msg);
     switch (msg.t) {
       case 'snapshot': {
         pageCheck(msg.pageVer);
@@ -571,6 +574,7 @@
       case 'trace': onTrace(msg); break;
       case 'ai-accounts': { state.accounts = msg.accounts; accountsChanged(); break; }
       case 'model-list': case 'reach-info': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
+      case 'team-data':
       case 'trace-data': { const r = state.pending.get(msg.reqId); if (r) { state.pending.delete(msg.reqId); r(msg); } break; }
       case 'news': onNews(msg); break;
       case 'plugins-changed': if ($('#shopDialog').open) loadShop(true); break;
@@ -590,7 +594,10 @@
       }
       default:
     }
+    team.update(msg);
+    companion.update(msg);
     followTask.update(msg);
+    if (msg.t === 'snapshot') firstTour.offer();
   }
 
   function syncOffice() {
@@ -735,18 +742,19 @@
     renderZones(); renderRoster();
   }
   function renderZones() {
-    const nav = $('#zoneTabs');
+    const [left, right] = $$('#zoneTabs .dk-wing');   // the assistant sits between the two (office-ai.js)
     const village = Office.scene === 'village';
     const zones = Office.zones();
     const live = [...state.meetings.values()].some((m) => m.status === 'gathering' || m.status === 'live');
     const busyRooms = new Set([...state.agents.values()].filter((a) => a.status === 'working').map((a) => a.room));
     const btn = (act, icon, name, color, extra = '') => `<button type="button" class="dk" data-act="${act}" aria-label="${esc(name)}" style="--zc:${color}"><span class="dk-ico">${icon}</span><span class="dk-tip">${esc(name)}</span>${extra}</button>`;
-    nav.innerHTML = btn('rooms', village ? ic('map') : ic('building'), village ? 'ที่ต่างๆ ในหมู่บ้าน' : 'ห้อง (เดินไป)', '#5f7398', '<span class="dk-more">▴</span>') + '<span class="dk-sep"></span>'
+    left.innerHTML = btn('rooms', village ? ic('map') : ic('building'), village ? 'ที่ต่างๆ ในหมู่บ้าน' : 'ห้อง (เดินไป)', '#5f7398', '<span class="dk-more">▴</span>') + '<span class="dk-sep"></span>'
       + btn('new', ic('plus'), 'งานใหม่', '#e0a72e')
       + btn('review', ic('inbox'), 'งานรอตรวจ', '#7b62d6', '<span class="dk-badge" id="dkReview" hidden></span>')
       + (village ? '' : btn('follow', ic('follow'), 'Follow Task (ตามงานไปที่โต๊ะ)', '#b58a2c'))
-      + btn('meet', ic('users'), 'เรียกประชุม', '#2f8f83', live ? '<span class="dk-live"></span>' : '')
-      + btn('log', ic('list'), 'Log work', '#3f7fd0')
+      + (village ? '' : btn('live', ic('monitor'), 'Live Preview', '#376691'))
+      + btn('meet', ic('users'), 'เรียกประชุม', '#2f8f83', live ? '<span class="dk-live"></span>' : '');
+    right.innerHTML = btn('log', ic('list'), 'Log work', '#3f7fd0')
       + btn('code', ic('keyboard'), 'แก้โค้ด (Ctrl+P หาไฟล์)', '#2f6fb3')
       + btn('brain', ic('globe'), 'ศูนย์กลางระบบ', '#c4569b')
       + btn('shop', ic('plug'), 'ร้าน plugin', '#d07a3a')
@@ -772,13 +780,15 @@
   const dockRooms = $('#dockRooms');
   const closeRooms = () => { dockRooms.hidden = true; };
   $('#zoneTabs').addEventListener('click', (e) => {
-    const b = e.target.closest('.dk');
+    const b = e.target.closest('.dk, .oa-lift');
     if (!b) return;
     const act = b.dataset.act;
     if (act !== 'rooms') closeRooms();
     if (act === 'rooms') { dockRooms.hidden = !dockRooms.hidden; return; }
     if (act === 'new') newPick(b);
     else if (act === 'review') openReview();
+    else if (act === 'studio') team.open();
+    else if (act === 'live') team.open('preview');
     else if (act === 'follow') followTask.toggle();
     else if (act === 'meet') openMeetingDialog();
     else if (act === 'log') openWorklog();
@@ -838,7 +848,7 @@
     $('#phoneBtn').setAttribute('aria-label', here ? 'เปิดโน้ตบุ๊ก' : 'เปิดโทรศัพท์');
     $('#phoneClose').title = lapOn() ? 'พับโน้ตบุ๊ก (Esc)' : 'เก็บโทรศัพท์ (Esc)';
     $('#phoneClose').setAttribute('aria-label', lapOn() ? 'พับโน้ตบุ๊ก' : 'เก็บโทรศัพท์');
-    Office.setCover(lapOn() && open);
+    Office.setCover(open && (lapOn() || $('#app').classList.contains('live-split')));
     Office.setLaptopOpen(lapOn() && open);
   }
   LAPTOP_MQ.addEventListener('change', lapLabels);
@@ -847,7 +857,7 @@
   $('#side').dataset.tab = 'team';
   // via 'laptop' = opened at the notebook itself (E or a click on it)
   function toggleSide(hide, via) {
-    if (!hide) followTask.close();
+    if (!hide) { followTask.close(); if (team.isOpen()) team.close(); companion.close(); }
     if (hide && state.chatWith && state.chatVia === 'phone') closeChat();
     const app = $('#app');
     if (!hide && (app.classList.contains('side-hidden') || via === 'laptop')) {
@@ -1113,7 +1123,9 @@
   function openChat(id, via) {
     if (!state.agents.has(id)) return;
     followTask.close();
-    via = via || (phoneMode() && !$('#app').classList.contains('side-hidden') ? 'phone' : 'office');
+    if (team.onDesk() === id) desk.once = desk.back = true;   // their page is still on: back to it
+    via = deskOn() ? 'phone' : via || (phoneMode() && !$('#app').classList.contains('side-hidden') ? 'phone' : 'office');
+    if (via === 'phone' && $('#app').classList.contains('side-hidden')) toggleSide(false);   // first: it may close an open chat
     if (state.chatWith !== id && attach.list.length) clearAttach();
     if (talk.on && talk.agent !== id) setTalk(false);
     state.chatWith = id;
@@ -1127,7 +1139,6 @@
     if (via === 'phone') {
       const scr = $('.phone-screen');
       if (el.parentNode !== scr) scr.appendChild(el);
-      if ($('#app').classList.contains('side-hidden')) toggleSide(false);
       if (splitOn() && state.tab !== 'team') showTab('team');
       Office.setTalking(null);
       document.body.classList.remove('chatting');
@@ -1147,6 +1158,8 @@
   }
   function closeChat() {
     if (talk.on) setTalk(false);
+    deskHide(!replay.on);
+    desk.once = false;
     state.chatWith = null;
     Office.setTalking(null);
     $('#chat').hidden = true;
@@ -1296,11 +1309,14 @@
   }
 
   /* ---- the desk (chat design F): the screen of the person you talk to, next to the chat ----
-     A laptop: its own panel left of the phone (#chatDesk, fixed). A phone: a card under the chat's head (in #chatLive).
-     Shows while they work, or for 15 minutes after their last change. Files: the task's changeset (diff-get, refetched
+     The "Live" switch splits the window: this screen on the left half (#chatDesk, fixed), the chat on the right half.
+     Narrower than 1100px: a card under the chat's head (in #chatLive), the web page over everything. Files: the task's changeset (diff-get, refetched
      when a new change arrives); the command: the task's trace (live over the WebSocket). */
-  const desk = { sets: new Map(), loading: new Set(), file: '', fold: false, timer: 0, shut: '' };
-  const deskOff = () => localStorage.getItem('ao.desk') !== 'on';   // Live mode: off unless switched on (3 ธ.ค. 2026)
+  // view: 'code' | 'web' (the real page, team.js embed) · once: on for this chat only (a Live Preview button) · wide: the chat gets narrow
+  const desk = { sets: new Map(), loading: new Set(), file: '', fold: false, timer: 0, view: 'code', once: false, shown: false, wide: false, to: null };
+  const deskOn = () => desk.once || localStorage.getItem('ao.desk') === 'on';   // Live: off unless switched on (3 ธ.ค. 2026)
+  const deskSmall = matchMedia('(max-width: 1100px)');
+  const deskRecent = (a) => !!a.lastChange && Date.now() - (a.lastChange.ts || 0) < DESK_KEEP;
   const DESK_KEEP = 15 * 60000;
   function deskSoon() { clearTimeout(desk.timer); desk.timer = setTimeout(() => { const a = state.agents.get(state.chatWith); if (a) renderDesk(a); }, 120); }
   async function deskLoad(taskId, ts) {
@@ -1334,22 +1350,42 @@
     return hunkHTML({ oldStart: o, newStart: nn, lines: lines.slice(start, end) }, f.rel).replace(/<div class="hh">[^<]*<\/div>/, '').replace(/class="dl add"(?![\s\S]*class="dl add")/, 'class="dl add caret"');
   }
   function renderDesk(a) {
-    const small = matchMedia('(max-width: 1100px)').matches;   // narrower: no room beside the phone, the desk is a card in the chat
+    const small = deskSmall.matches;   // narrower: no room for two halves, the desk is a card in the chat
     let pane = $('#chatDesk');
-    if (!pane) { pane = document.createElement('aside'); pane.id = 'chatDesk'; pane.className = 'desk'; pane.setAttribute('aria-label', 'จอของคนที่คุยด้วย'); pane.hidden = true; document.body.appendChild(pane);
+    if (!pane) { pane = document.createElement('aside'); pane.id = 'chatDesk'; pane.className = 'desk'; pane.setAttribute('aria-label', 'จอของคนที่คุยด้วย'); pane.hidden = true; pane.innerHTML = '<div class="dk-main"></div><div class="dk-web" hidden></div>'; document.body.appendChild(pane);
       pane.addEventListener('click', deskClick); $('#chatLive').addEventListener('click', deskClick); }
     const chat = $('#chat');
     const phoneChat = chat && !chat.hidden && chat.classList.contains('mode-phone');
     const working = a.status === 'working' && a.current;
     const task = state.tasks.get(working ? a.current : (a.lastChange && a.lastChange.taskId));
-    const recent = a.lastChange && Date.now() - (a.lastChange.ts || 0) < DESK_KEEP;
+    const recent = deskRecent(a);
     deskToggleBtn();
-    const shutKey = a.id + '|' + (task ? task.id : '') + '|' + ((a.lastChange && a.lastChange.ts) || 0);
-    const show = phoneChat && task && (working || recent) && !$('#app').classList.contains('lap-here') && !deskOff() && desk.shut !== shutKey;
-    desk.key = shutKey;
-    pane.hidden = !show || small;
-    $('#app').classList.toggle('desk-on', !!show && !small);
-    if (!show) return;
+    if (!phoneChat || !deskOn() || replay.on) return deskHide(deskOn() && !replay.on);
+    if (!desk.shown) desk.view = small || working || recent || !webHere() ? desk.to || desk.back ? 'web' : 'code' : 'web';   // nothing edited lately: start with the page
+    desk.back = false;
+    desk.shown = true;
+    const app = $('#app'), web = desk.view === 'web' && webHere();
+    if (!small && lapOn()) { app.classList.remove('lap'); lapLabels(); }   // the notebook would fill the window
+    app.classList.toggle('live-split', !small);
+    app.classList.toggle('live-wide', !small && desk.wide);
+    Office.setCover(!small || web);
+    pane.classList.toggle('wide', desk.wide);
+    pane.classList.toggle('full', small && web);
+    pane.hidden = small && !web;
+    $('.dk-web', pane).hidden = !web;
+    team.pause(!web);   // on the code tab the page waits, still signed in
+    if (web) {
+      $('.dk-main', pane).innerHTML = deskHead(a, working ? actSay(a.activityText) || 'กำลังทำงาน' : '', small);
+      const to = desk.to || {};
+      desk.to = null;
+      return team.embed($('.dk-web', pane), { ...to, agentId: a.id });   // the page belongs to team.js: only the head is drawn again
+    }
+    if (!(task && (working || recent))) {
+      const idle = 'ยังไม่มีไฟล์ที่แก้ล่าสุด', html = deskHead(a, small ? idle : '', small);
+      if (small) { const box = $('#chatLive'); box.hidden = false; box.classList.add('dk-in'); box.innerHTML = `<div class="desk small">${html}</div>`; }
+      else $('.dk-main', pane).innerHTML = html + `<div class="dk-screen"><div class="dk-idle">${idle}</div></div>`;
+      return;
+    }
     // the files they changed in this task
     // the last change: this task's, or (before this task edits anything) the one before, while it is recent
     const ch = a.lastChange && (a.lastChange.taskId === task.id || recent) ? a.lastChange : null;
@@ -1369,72 +1405,105 @@
     const outTail = cmd && cmd.out ? cmd.out.split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-3) : [];
     const cmdHTML = cmd ? `<div class="dk-cmd ${cmd.st}"><div class="dk-cmd-h"><code>$ ${esc(cmd.in.cmd.split('\n')[0].slice(0, 80))}</code><span class="dk-st">${cmd.st === 'run' ? '<i class="dk-spin" aria-hidden="true"></i>กำลังรัน' : cmd.st === 'err' ? 'ไม่ผ่าน' : 'เสร็จ'}${cmd.ms ? ` · ${trSec(cmd.ms)}` : ''}</span></div>${outTail.length && cmd.st !== 'run' ? `<pre class="dk-out">${esc(outTail.join('\n'))}</pre>` : ''}</div>` : '';
     const tabs = files.length ? `<div class="dk-tabs" role="tablist" aria-label="ไฟล์ที่แก้">${files.map((x) => `<button type="button" role="tab" aria-selected="${x.rel === desk.file}" data-dk-file="${esc(x.rel)}" title="${esc(x.rel)}">${x.rel === desk.file && working && !prev ? '<i class="dk-live" aria-hidden="true"></i>' : ''}<span>${esc(tabName(x.rel))}</span><b class="plus">+${x.add}</b>${x.del ? `<b class="minus">−${x.del}</b>` : ''}</button>`).join('')}</div>` : '';
-    const tall = !small && desk.h > 0;   // pulled up: every change in the file, not just the last few rows
-    const body = f && (tall ? f.hunks.map((h) => hunkHTML(h, f.rel)).join('').replace(/class="dl add"(?![\s\S]*class="dl add")/, 'class="dl add caret"') : deskHunk(f, small ? 7 : 16));
+    const body = f && (!small ? f.hunks.map((h) => hunkHTML(h, f.rel)).join('').replace(/class="dl add"(?![\s\S]*class="dl add")/, 'class="dl add caret"') : deskHunk(f, 7));
     const code = f ? `${prev ? '<div class="dk-prev">แก้ล่าสุดจากงานก่อน</div>' : ''}<div class="dk-code${working && !prev ? ' live' : ''}">${body}</div>`
       : `<div class="dk-idle">${working ? 'ยังไม่ได้แก้ไฟล์ในงานนี้' : 'ยังไม่ได้แก้ไฟล์'}</div>`;
-    const head = `<div class="dk-head"><span class="dk-who" style="--ag:${esc((a.look && a.look.shirt) || '#8fa3c7')}">จอของ${esc(a.name)}</span><span class="dk-now">${working ? esc(actSay(a.activityText) || 'กำลังทำงาน') : 'แก้เสร็จแล้ว ' + esc(ago(a.lastChange.ts))}</span>${small ? `<button type="button" class="dk-fold" data-dk-fold aria-expanded="${!desk.fold}" aria-label="${desk.fold ? 'แสดงจอ' : 'ย่อจอ'}">${ic(desk.fold ? 'plus' : 'x')}</button>` : `<button type="button" class="dk-fold" data-dk-shut aria-label="ปิดจอนี้" title="ปิดจอนี้ (ขึ้นใหม่เมื่อมีการแก้ครั้งต่อไป · ปิดถาวรได้ที่ ⋯ ในแชท)">${ic('x')}</button>`}</div>`;
+    const head = deskHead(a, working ? actSay(a.activityText) || 'กำลังทำงาน' : 'แก้เสร็จแล้ว ' + ago(a.lastChange.ts), small, true);
     const acts = `<div class="dk-acts"><button type="button" class="btn ghost" data-dk-diff="${esc(task.id)}">ดูที่แก้ทั้งหมด</button>${!small ? '<button type="button" class="btn ghost" data-dk-term>เปิด terminal</button>' : ''}${working ? '<button type="button" class="btn ghost danger" data-dk-stop>หยุด</button>' : ''}</div>`;
     const html = head + (small && desk.fold ? '' : `<div class="dk-screen">${tabs}${code}${cmdHTML}</div>${acts}`);
     if (small) { const box = $('#chatLive'); box.hidden = false; box.classList.add('dk-in'); box.innerHTML = `<div class="desk small">${html}</div>`; }
     else {
       $('#chatLive').classList.remove('dk-in');
-      const old = $('.dk-code', pane), same = old && desk.shownFile === desk.file + '|' + tall, top = old ? old.scrollTop : 0;
-      pane.innerHTML = '<div class="dk-grip" data-dk-grip title="ลากขึ้นเพื่อขยายจอ · ดับเบิลคลิก = สูงสุด/คืนขนาดเดิม"></div>' + html;
-      deskSize(pane);
+      const old = $('.dk-code', pane), same = old && desk.shownFile === desk.file, top = old ? old.scrollTop : 0;
+      $('.dk-main', pane).innerHTML = html;
       const box = $('.dk-code', pane);
-      if (box && tall) { if (same) box.scrollTop = top; else { const c = $('.dl.caret', box) || $$('.dl.add', box).pop(); if (c) box.scrollTop = c.offsetTop - box.clientHeight / 2; } }
-      desk.shownFile = desk.file + '|' + tall;
+      if (box) { if (same) box.scrollTop = top; else { const c = $('.dl.caret', box) || $$('.dl.add', box).pop(); if (c) box.scrollTop = c.offsetTop - box.clientHeight / 2; } }
+      desk.shownFile = desk.file;
     }
   }
-  // pull the laptop desk up into the space above it (drag the top edge); the height stays in ao.deskH
-  desk.h = Number(localStorage.getItem('ao.deskH')) || 0;
-  const deskMaxH = () => Math.max(260, innerHeight - 70);
-  function deskSize(pane) {
-    const h = desk.h > 0 ? Math.min(desk.h, deskMaxH()) : 0;
-    pane.classList.toggle('tall', h > 0);
-    pane.style.height = h ? h + 'px' : '';
+  const webHere = () => !state.client || state.client.local !== false;   // the page is shown on the office computer only
+  function deskHead(a, now, small, fold) {
+    const web = desk.view === 'web' && webHere();
+    const tab = (view, name) => `<button type="button" role="tab" data-dk-view="${view}" aria-selected="${(view === 'web') === web}">${name}</button>`;
+    return `<div class="dk-head"><span class="dk-who" style="--ag:${esc((a.look && a.look.shirt) || '#8fa3c7')}">จอของ${esc(a.name)}</span>`
+      + (webHere() ? `<div class="dk-seg" role="tablist" aria-label="จอข้างแชท">${tab('code', 'โค้ด')}${tab('web', 'เว็บ')}</div>` : '')
+      + `<span class="dk-now">${esc(now)}</span>`
+      + (!small ? `<button type="button" class="dk-fold dk-size" data-dk-wide aria-pressed="${desk.wide}">${desk.wide ? 'ย่อจอ' : 'ขยายจอ'}</button>` : '')
+      + (small && !web ? (fold ? `<button type="button" class="dk-fold" data-dk-fold aria-expanded="${!desk.fold}" aria-label="${desk.fold ? 'แสดงจอ' : 'ย่อจอ'}">${ic(desk.fold ? 'plus' : 'x')}</button>` : '')
+        : `<button type="button" class="dk-fold" data-dk-shut aria-label="ปิดจอนี้" title="ปิดจอนี้">${ic('x')}</button>`) + '</div>';
   }
-  function deskSetH(h, save) {
-    desk.h = h > 0 ? Math.round(Math.min(h, deskMaxH())) : 0;
-    if (save) { if (desk.h) localStorage.setItem('ao.deskH', desk.h); else localStorage.removeItem('ao.deskH'); }
-    const a = state.agents.get(state.chatWith); if (a) renderDesk(a);
+  // Live off: the page closes too. keep = only the chat closed: the page stays on that person's desk in the office
+  function deskHide(keep) {
+    if (!desk.shown) return;
+    Object.assign(desk, { shown: false, view: 'code', wide: false });
+    if (keep) team.leaveOnDesk(); else team.closePage();
+    const pane = $('#chatDesk'), app = $('#app');
+    pane.hidden = true;
+    pane.classList.remove('wide', 'full');
+    app.classList.remove('live-split', 'live-wide');
+    Office.setCover(lapOn() && !app.classList.contains('side-hidden'));
   }
-  document.addEventListener('pointerdown', (e) => {
-    const g = e.target.closest && e.target.closest('#chatDesk [data-dk-grip]');
-    if (!g || e.button !== 0) return;
-    e.preventDefault();
-    const pane = $('#chatDesk'), y0 = e.clientY, h0 = pane.getBoundingClientRect().height;
-    let h = h0;
-    pane.classList.add('dragging');
-    const move = (ev) => { h = Math.max(220, Math.min(deskMaxH(), h0 + (y0 - ev.clientY))); pane.style.height = h + 'px'; pane.classList.add('tall'); };
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); pane.classList.remove('dragging'); if (Math.abs(h - h0) > 3) deskSetH(h, true); else deskSize(pane); };
-    addEventListener('pointermove', move); addEventListener('pointerup', up);
-  });
-  document.addEventListener('dblclick', (e) => {
-    if (!e.target.closest || !e.target.closest('#chatDesk [data-dk-grip]')) return;
-    deskSetH(desk.h > 0 ? 0 : deskMaxH(), true);
-  });
+  // every "Live Preview" button in the office comes here: the page opens next to the chat with whoever works on it
+  function openWeb({ ticketId, agentId, serviceId } = {}) {
+    if (replay.on || !state.config) return;
+    if (!webHere()) return toast('Live Preview ใช้ได้บนเครื่องที่รันออฟฟิศ');
+    const last = [...state.agents.values()].sort((x, y) => ((y.lastChange && y.lastChange.ts) || 0) - ((x.lastChange && x.lastChange.ts) || 0))[0];
+    const id = [agentId, state.chatWith, last && last.id].find((x) => state.agents.has(x));
+    if (!id) return toast('เพิ่มพนักงานก่อน');
+    Object.assign(desk, { view: 'web', once: true, to: { ticketId, serviceId } });
+    if (state.chatWith === id && state.chatVia === 'phone') renderChatLive(state.agents.get(id));
+    else openChat(id, 'phone');
+  }
+  // a spot picked on the page waits in the chat box until you say what to change
+  function pickPoint(p) {
+    if (p.agentId !== state.chatWith) return;
+    setChatRef({ agentId: p.agentId, label: p.label, point: p });
+    const pane = $('#chatDesk');
+    if (pane.classList.contains('full')) { desk.view = 'code'; renderChatLive(state.agents.get(p.agentId)); }   // back to the chat, the page waits behind it
+    $('#chatText').focus({ preventScroll: true });
+  }
+  document.addEventListener('keydown', (e) => {   // Esc: the big page gets smaller first, the chat stays
+    if (e.key !== 'Escape' || !desk.shown || document.querySelector('dialog[open]') || e.target.matches('.tm-key')) return;
+    const full = $('#chatDesk').classList.contains('full');
+    if (!full && !desk.wide) return;
+    e.preventDefault(); e.stopPropagation();
+    if (full) desk.view = 'code'; else desk.wide = false;
+    renderChatLive(state.agents.get(state.chatWith));
+  }, true);
+  deskSmall.addEventListener('change', () => { const a = state.agents.get(state.chatWith); if (a) renderChatLive(a); });
+  function setLive(on) {
+    localStorage.setItem('ao.desk', on ? 'on' : 'off');
+    desk.once = false;
+    const a = state.agents.get(state.chatWith);
+    if (!a) return;
+    if (on && state.chatVia !== 'phone') openChat(a.id, 'phone');   // the talk box in the office has no second half
+    else renderChatLive(a);
+  }
   function deskToggleBtn() {
     const tools = $('.chat-tools');
     if (!tools) return;
     let b = $('#chatDeskTg');
     if (!b) {
       b = document.createElement('button'); b.type = 'button'; b.id = 'chatDeskTg'; b.className = 'live-sw'; b.setAttribute('role', 'switch');
-      b.title = 'โหมด Live: เปิดแล้วจอโค้ดของพนักงานขึ้นข้างแชทตอนแก้ไฟล์ (ไฟล์ที่แก้และคำสั่งล่าสุด) ปิด = แชทปกติ';
+      b.title = 'แบ่งครึ่งจอ ซ้ายดูโค้ดที่กำลังแก้หรือเว็บจริง ขวาคุยในแชท';
       b.innerHTML = 'Live<span class="sw" aria-hidden="true"></span>';
-      b.addEventListener('click', () => { localStorage.setItem('ao.desk', deskOff() ? 'on' : 'off'); desk.shut = ''; const a = state.agents.get(state.chatWith); if (a) renderChatLive(a); });
+      b.addEventListener('click', () => { $('#chatMore').hidden = true; setLive(!deskOn()); });
       tools.prepend(b);
     }
-    b.setAttribute('aria-checked', String(!deskOff()));
+    b.setAttribute('aria-checked', String(deskOn()));
   }
   function deskClick(e) {
-    const t = e.target.closest('[data-dk-file], [data-dk-fold], [data-dk-shut], [data-dk-diff], [data-dk-term], [data-dk-stop]');
+    const t = e.target.closest('[data-dk-file], [data-dk-view], [data-dk-wide], [data-dk-fold], [data-dk-shut], [data-dk-diff], [data-dk-term], [data-dk-stop]');
     if (!t) return;
     const a = state.agents.get(state.chatWith);
     if (t.dataset.dkFile) { desk.file = t.dataset.dkFile; if (a) renderDesk(a); }
+    else if (t.dataset.dkView) {
+      desk.view = t.dataset.dkView;
+      if (a) renderChatLive(a);
+    }
+    else if (t.hasAttribute('data-dk-wide')) { desk.wide = !desk.wide; if (a) renderDesk(a); }
     else if (t.hasAttribute('data-dk-fold')) { desk.fold = !desk.fold; if (a) renderDesk(a); }
-    else if (t.hasAttribute('data-dk-shut')) { desk.shut = desk.key || ''; if (a) renderDesk(a); }
+    else if (t.hasAttribute('data-dk-shut')) { if ($('#chatDesk').classList.contains('full')) { desk.view = 'code'; if (a) renderChatLive(a); } else setLive(false); }
     else if (t.dataset.dkDiff) openDiff({ taskId: t.dataset.dkDiff });
     else if (t.hasAttribute('data-dk-term')) $('#chatTerm').click();
     else if (t.hasAttribute('data-dk-stop') && a) send({ t: 'stop', agentId: a.id });
@@ -2128,18 +2197,26 @@
     if (attach.busy) return toast('กำลังเตรียมรูป รอสักครู่', 'info');
     if (!(text || attach.list.length) || !state.chatWith) return;
     const images = attach.list.map(({ type, data, w, h }) => ({ type, data, w, h }));
-    const ref = state.chatRef && state.chatRef.agentId === state.chatWith ? state.chatRef.ref : undefined;
-    if (send({ t: 'task', agentId: state.chatWith, text, images, ref })) { $('#chatText').value = ''; autoGrow(); clearAttach(); if (ref) setChatRef(null); chatStick.on = true; chatBottom(); }
+    const r = state.chatRef && state.chatRef.agentId === state.chatWith ? state.chatRef : null, point = r && r.point;
+    if (point && !text) return toast('บอกสิ่งที่ต้องการแก้ก่อน');
+    const full = point ? text + '\n' + point.text : text;
+    const sent = () => { if ($('#chatText').value.trim() === text) $('#chatText').value = ''; autoGrow(); clearAttach(); if (r) setChatRef(null); chatStick.on = true; chatBottom(); };
+    // a spot picked for a ticket goes back into that ticket; a message instead when it is being worked on (it queues) or there are pictures
+    const tk = point && state.tickets.get(point.ticketId);
+    const busy = tk && (waitsForYou(tk) || [...state.tasks.values()].some((t) => t.ticketId === tk.id && (t.status === 'queued' || t.status === 'running')));
+    if (tk && !busy && !images.length) return team.feedback(full, point.ticketId, state.chatWith).then((ok) => { if (ok) sent(); });
+    if (send({ t: 'task', agentId: state.chatWith, text: full, images, ref: r ? r.ref : undefined })) sent();
   });
 
   /* ---- "ask about this": earlier work (a diff, a ticket, a Log work entry) goes with the next message as a reference ---- */
   // the server attaches what was asked, the report and the stored diff (agents cannot read the office's own records)
-  function setChatRef(r) { state.chatRef = r; renderChatRef(); }
+  function setChatRef(r) { if (!r || !r.point) team.clearPoint(); state.chatRef = r; renderChatRef(); }
   function renderChatRef() {
     const box = $('#chatRef'), r = state.chatRef;
     const on = !!r && r.agentId === state.chatWith;
     box.hidden = !on;
-    if (on) box.innerHTML = `<span class="cr-ico" aria-hidden="true">${ic('clip')}</span><span class="cr-t"><b>แนบงานเดิม</b>${esc(r.label)}</span><small>ส่ง diff + สิ่งที่สั่งไว้ไปกับข้อความถัดไป</small><button type="button" class="cr-x" id="chatRefX" title="ไม่แนบ" aria-label="ไม่แนบ">✕</button>`;
+    const pt = on && r.point;
+    if (on) box.innerHTML = `<span class="cr-ico" aria-hidden="true">${ic(pt ? 'monitor' : 'clip')}</span><span class="cr-t"><b>${pt ? 'จุดบนเว็บ' : 'แนบงานเดิม'}</b>${pt && pt.no ? `<span>#${pt.no}</span>` : ''}${esc(r.label)}</span><small>${pt ? 'พิมพ์ว่าอยากแก้อะไร แล้วส่ง' : 'ส่ง diff + สิ่งที่สั่งไว้ไปกับข้อความถัดไป'}</small><button type="button" class="cr-x" id="chatRefX" title="ไม่แนบ" aria-label="ไม่แนบ">✕</button>`;
   }
   $('#chatRef').addEventListener('click', (e) => { if (e.target.closest('#chatRefX')) setChatRef(null); });
   function askAbout(agentId, ref, label, prompt) {
@@ -2609,7 +2686,7 @@
     const link = (k) => `<button type="button" class="linkbtn" data-kid="${k.id}">#${k.no} ${esc(k.title)}</button> ${av(k.assignee, 'av sm')} ${esc(agentName(k.assignee))} ${stChip(k.status)}`;
     box.innerHTML = `
       <div class="ft-ticket-nav"><button class="back" type="button" id="tdBack">← งานทั้งหมด</button>
-      ${t.assignee && !replay.on ? `<button type="button" class="ft-launch" id="tdFollow">${ic('follow')} Follow Task</button>` : ''}</div>
+      ${t.assignee && !replay.on ? `<button type="button" class="ft-launch" id="tdPreview">Live Preview</button><button type="button" class="ft-launch" id="tdFollow">${ic('follow')} Follow Task</button>` : ''}</div>
       <h2 class="td-title"><span class="no">#${t.no}</span>${esc(t.title)}</h2>
       <div class="statusbar" role="group" aria-label="สถานะ">${Object.keys(STATUS).map((s) => `<button type="button" data-s="${s}" aria-pressed="${t.status === s}">${STATUS[s]}</button>`).join('')}</div>
       <div class="td-fields">
@@ -2668,6 +2745,7 @@
       <ol class="timeline">${t.updates.slice().reverse().map((u) => `<li><div class="tl-meta">${av(u.by === 'user' ? 'user' : u.by, 'av sm')} <b>${esc(String(u.by).startsWith('meeting:') ? 'ที่ประชุม' : agentName(u.by))}</b> ${stChip(u.status)} <span>${ago(u.ts)}</span></div>${u.text ? `<div class="tl-text">${esc(u.text)}</div>` : ''}</li>`).join('')}</ol>
       <form class="comment" id="tdComment" autocomplete="off"><input placeholder="เขียนบันทึกหรือความเห็น" aria-label="บันทึก"><button class="btn small" type="submit">บันทึก</button></form>`;
     $('#tdBack').addEventListener('click', () => { state.ticketView = null; renderTickets(); });
+    $('#tdPreview')?.addEventListener('click', () => team.open('preview', t.id, t.assignee));
     $('#tdFollow')?.addEventListener('click', () => followTask.start({ ticketId: t.id }));
     $$('.statusbar button', box).forEach((b) => b.addEventListener('click', () => send({ t: 'ticket-edit', id: t.id, patch: { status: b.dataset.s } })));
     $('#tdAssignee').addEventListener('change', (e) => send({ t: 'ticket-edit', id: t.id, patch: { assignee: e.target.value || null } }));
@@ -3139,12 +3217,13 @@
     function gateHTML(p, g) {
       const acc = accOf(p), n = vendorOf(p).name;
       if (g === 'free') return '';
-      if (g === 'in') return `<div class="ai-acct"><span class="acc-av">${esc((acc.email || n)[0].toUpperCase())}</span><span class="who"><b>${esc(acc.email || acc.method || 'Sign in แล้ว')}</b><small>Sign in กับ ${esc(n)} แล้ว เปลี่ยนบัญชีได้ที่ ตั้งค่า → AI และบัญชี</small></span>${acc.plan ? `<em class="plan">${esc(acc.plan)}</em>` : ''}</div>`;
+      if (g === 'in') return `<div class="ai-acct"><span class="acc-av">${esc((acc.email || n)[0].toUpperCase())}</span><span class="who"><b>${esc(acc.email || acc.method || 'Sign in แล้ว')}</b><small>Sign in แล้ว</small></span>${acc.plan ? `<em class="plan">${esc(acc.plan)}</em>` : ''}</div>`;
       if (g === 'missing') return `<div class="ai-lock"><b>ยังไม่ได้ติดตั้ง ${CLI_NAME[p]}</b><p>${CLI_HELP[p]}</p><button type="button" class="btn small" data-gate="recheck">ตรวจอีกครั้ง</button></div>`;
       if (g === 'wait') return `<div class="ai-lock wait"><b>รอ Sign in ในหน้าต่างที่เปิดขึ้น…</b><p>ล็อกอินในเบราว์เซอร์ให้เสร็จ แล้วช่องเลือกโมเดลจะเปิดเอง</p><button type="button" class="btn small ghost" data-gate="cancel">ยกเลิก</button></div>`;
       return `<div class="ai-lock"><b>Sign in ${esc(n)} ก่อนเลือกโมเดล</b><p>หน้าต่างของ ${CLI_NAME[p]} จะเปิดขึ้นและพาไปล็อกอินในเบราว์เซอร์ ออฟฟิศไม่เห็นรหัสผ่าน</p>${isLocal() ? `<span class="ai-lock-do"><button type="button" class="btn ai-signin" data-gate="signin">Sign in ด้วยบัญชี ${esc(n)}</button><button type="button" class="btn small ghost" data-gate="recheck">ตรวจอีกครั้ง</button></span>` : '<p>Sign in ได้จากคอมเครื่องหลักเท่านั้น</p>'}</div>`;
     }
-    const writeNote = () => { if (provider) note.textContent = (provider === 'claude' && !claudeModel ? 'โมเดลตามค่าเริ่มต้นของ Claude ด้านล่าง · ' : '') + aiNoteText(provider, !!write.value); };
+    // no `write` field = this AI only ever answers in text (the assistant)
+    const writeNote = () => { if (provider) note.innerHTML = (provider === 'claude' && !claudeModel ? '<bdi>เลือกโมเดลได้ที่การ์ดถัดไป ·</bdi> ' : '') + `<bdi>${esc(aiNoteText(provider, !!write?.value))}</bdi>`; };
     function render() {
       cards();
       panel.hidden = !vendor;
@@ -3164,7 +3243,7 @@
       if (open && !(provider === 'claude' && !claudeModel)) {
         if (shownFor !== provider) { picker.set(provider, preset.provider === provider ? preset.model || '' : '', preset.provider === provider ? preset.effort || '' : ''); shownFor = provider; }
       } else { picker.clear(); shownFor = null; }
-      write.closest('label').hidden = !open || !state.config.providers[provider].write;
+      if (write) write.closest('label').hidden = !open || !state.config.providers[provider].write;
       writeNote();
       onChange && onChange(provider);
     }
@@ -3175,9 +3254,9 @@
       const p = b.dataset.cardSignin;
       send({ t: 'ai-account', op: 'signin', provider: p, id: state.accounts[p].active });
     });
-    pick.addEventListener('change', (e) => { if (e.target.name !== name) return; vendor = e.target.value; provider = null; write.value = ''; render(); });
-    via.addEventListener('change', (e) => { provider = e.target.value; write.value = ''; render(); });
-    write.addEventListener('change', writeNote);
+    pick.addEventListener('change', (e) => { if (e.target.name !== name) return; vendor = e.target.value; provider = null; if (write) write.value = ''; render(); });
+    via.addEventListener('change', (e) => { provider = e.target.value; if (write) write.value = ''; render(); });
+    write?.addEventListener('change', writeNote);
     gate.addEventListener('click', (e) => {
       const b = e.target.closest('[data-gate]');
       if (!b) return;
@@ -3186,11 +3265,11 @@
     });
     return {
       // sel = the saved choice ({provider, model, effort, write}) or null for none
-      open(sel, defaults) { preset = sel || defaults || {}; provider = sel ? sel.provider : null; vendor = sel ? (vendorOf(sel.provider) || {}).id || null : null; write.value = sel && sel.write ? '1' : ''; shownFor = null; render(); },
+      open(sel, defaults) { preset = sel || defaults || {}; provider = sel ? sel.provider : null; vendor = sel ? (vendorOf(sel.provider) || {}).id || null : null; if (write) write.value = sel && sel.write ? '1' : ''; shownFor = null; render(); },
       refresh: render,
       ready() { return !!vendor && !!provider && aiOpen(provider); },
       gate() { return provider ? gateOf(provider) : ''; },
-      value() { return { provider, model: provider === 'claude' && !claudeModel ? '' : picker.get(), effort: effort.value, write: write.value === '1' }; },
+      value() { return { provider, model: provider === 'claude' && !claudeModel ? '' : picker.get(), effort: effort.value, write: write?.value === '1' }; },
       get provider() { return provider; },
     };
   }
@@ -3199,10 +3278,9 @@
     if (!profile) return '';
     if (p === 'claude') return 'ใช้บัญชีที่ล็อกอินใน Claude Code';
     return (profile.http ? `ส่งข้อความไปยัง ${profile.host} · อ่านและแก้ไฟล์เองไม่ได้` :
-      p === 'gemini' ? 'ใช้ Gemini CLI ในโหมดวางแผนเท่านั้น' :
-      (p === 'ollama' ? 'ใช้ Codex CLI กับ Ollama ในเครื่อง' : 'ใช้บัญชีที่ล็อกอินใน Codex CLI') +
+      p === 'gemini' ? 'อ่านโค้ดและเสนอแผนได้ แก้ไฟล์ไม่ได้' :
+      (p === 'ollama' ? 'ใช้โมเดลในเครื่องผ่าน Codex CLI' : 'ใช้บัญชีที่ล็อกอินใน Codex CLI') +
       (write ? ' · เมื่ออนุมัติแล้ว รันคำสั่งและแก้ไฟล์ได้ทั้งรอบ ไม่มี Undo ของออฟฟิศ' : ' · อ่านอย่างเดียว')) +
-      (profile.efforts.length ? ' · เลือก Effort ตามที่โมเดลรองรับ หากไม่แน่ใจใช้ค่าเริ่มต้น' : ' · เครื่องมือนี้กำหนดระดับการคิดเอง') +
       ' · ไม่รวมค่าใช้จ่ายในยอด Claude';
   }
 
@@ -5431,9 +5509,9 @@ function ibxLinkHTML(s, sync) {
   function requestDir(msg) {
     return new Promise((resolve) => {
       const reqId = ++state.reqSeq;
-      const timer = msg.t === 'model-list' && setTimeout(() => { state.pending.delete(reqId); resolve(null); }, 23000);
+      const timer = ['model-list', 'team'].includes(msg.t) && setTimeout(() => { state.pending.delete(reqId); resolve(null); }, msg.t === 'team' ? 100000 : 23000);
       const reply = response => { if (timer) clearTimeout(timer); resolve(response); };
-      reply.workPreview = msg.t === 'trace-get' || msg.t === 'diff-get';
+      reply.workPreview = msg.t === 'team' || msg.t === 'trace-get' || msg.t === 'diff-get';
       state.pending.set(reqId, reply);
       if (!send({ ...msg, reqId })) { if (timer) clearTimeout(timer); state.pending.delete(reqId); resolve(null); }
     });
@@ -5497,6 +5575,25 @@ function ibxLinkHTML(s, sync) {
     claudeModel: false,   // the Claude card right below holds Claude's model
     onChange: (p) => { if (p) $('#officeAiCard').dataset.kind = aiKind(p); },
   });
+  // the assistant's own AI (config.assistantAI): off = config.assistantDefault (the shared text AI, else Claude Haiku)
+  const asstChooser = makeChooser({
+    name: 'asstVendor', pick: $('#asstPick'), panel: $('#asstPanel'), via: $('#asstVia'), gate: $('#asstGate'), box: $('#asstModelBox'),
+    picker: setupModelSelect(sform.asstModel, sform.asstEffort, sform.asstCustom), effort: sform.asstEffort, note: $('#asstNote'),
+    onChange: (p) => { $('#asstCard').dataset.kind = aiKind(p || asstUses().provider); },
+  });
+  const asstUses = () => state.config.assistantAI || state.config.assistantDefault;
+  const asstName = (v = asstUses()) => aiName(v.provider) + ' · ' + (v.provider === 'claude' ? claudeName(v.model || state.config.assistantDefault.model) : v.model || 'โมเดลเริ่มต้น');
+  const claudeName = (m) => { const x = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(m); return x ? x[1][0].toUpperCase() + x[1].slice(1) + ' ' + x[2] + (x[3] ? '.' + x[3] : '') : modelLabel(m); };
+  function asstNow() {
+    const v = asstUses(), own = !!state.config.assistantAI;
+    $('#asstNow').innerHTML = aiLogo(v.provider, 'lg') + `<span><small>${own ? 'ผู้ช่วยใช้อยู่' : 'ผู้ช่วยใช้อยู่ (ตัวเริ่มต้น)'}</small><b>${esc(asstName(v))}</b></span>`;
+    $('#asstCard').dataset.kind = aiKind(v.provider);
+  }
+  function asstShow(fresh) {
+    $('#asstBox').hidden = !sform.asstOwn.checked;
+    if (sform.asstOwn.checked) { if (fresh) asstChooser.open(state.config.assistantAI || { provider: 'claude', model: 'haiku' }); } else asstNow();
+  }
+  sform.asstOwn.addEventListener('change', () => asstShow(true));
   // บัญชี AI: one block per CLI, its accounts, who is signed in, and which one the office uses
   function renderAccounts() {
     const box = $('#aiAccList');
@@ -5533,7 +5630,7 @@ function ibxLinkHTML(s, sync) {
   });
   function accountsChanged() {
     renderAccounts();
-    if (sdlg.open) officeChooser.refresh();
+    if (sdlg.open) { officeChooser.refresh(); if (sform.asstOwn.checked) asstChooser.refresh(); }
     if (afDlg.open) afChooser.refresh();
     if (form.closest('dialog')?.open) fillAgentProviders(form.provider.value);
   }
@@ -5576,10 +5673,10 @@ function ibxLinkHTML(s, sync) {
     sel.value = value;
   }
   const PERM_NOTE = {
-    acceptEdits: 'สร้างและแก้ไฟล์ได้เอง คำสั่ง Bash รันได้เฉพาะที่อยู่ในรายการอนุญาตด้านล่าง',
-    default: 'อ่านไฟล์ได้ แต่แก้ไฟล์หรือรันคำสั่งได้เฉพาะที่อยู่ในรายการอนุญาต',
-    plan: 'อ่านโค้ดและเสนอแผนอย่างเดียว เหมาะกับให้ช่วยคิดก่อนลงมือ',
-    bypassPermissions: 'ระวัง: พนักงานรันคำสั่งใดก็ได้ในเครื่องคุณโดยไม่ถาม ใช้เฉพาะในเครื่องหรือ container ที่แยกไว้',
+    acceptEdits: 'แก้ไฟล์ได้เอง ส่วนคำสั่งรันได้เฉพาะที่คุณอนุญาตไว้ด้านล่าง',
+    default: 'อ่านโค้ดได้ แต่แก้ไฟล์หรือรันคำสั่งได้เฉพาะที่อนุญาตไว้ด้านล่าง',
+    plan: 'อ่านโค้ดแล้วเสนอแผนให้คุณ ไม่แก้อะไรเลย',
+    bypassPermissions: 'ระวัง: พนักงานรันคำสั่งใดก็ได้ในเครื่องคุณโดยไม่ถาม ใช้เฉพาะเครื่องที่แยกไว้ทดลอง',
   };
   const playerLook = () => ({ shirt: sform.pShirt.value, hair: sform.pHair.value, skin: sform.pSkin.value, suit: sform.pSuit.value, eyes: sform.pEyes.value, art: jsonOr(sform.pArt.value), photo: sform.pPhoto.value, ...Object.fromEntries(Object.keys(LOOK_SLOTS).map((k) => [k, pField(k).value])) });
   const previewMe = () => {
@@ -5606,7 +5703,7 @@ function ibxLinkHTML(s, sync) {
   }
   const setSecs = $$('.set-sec', sform);
   let setCurrent = sessionStorage.getItem('ao.setSec') || 'me';
-  const SET_IC = { lang: 'globe', me: 'user', office: 'building', ai: 'bot', model: 'chip', reach: 'layers', perm: 'shield', flow: 'workflow', auto: 'timer', notify: 'bell', cal: 'calendar', editor: 'code', mobile: 'smartphone', lock: 'lock', display: 'monitor', sound: 'volume', voice: 'mic', help: 'keyboard', about: 'help' };
+  const SET_IC = { lang: 'globe', me: 'user', ai: 'bot', assistant: 'message', reach: 'coins', adv: 'sliders', perm: 'shield', flow: 'workflow', notify: 'bell', cal: 'calendar', mobile: 'smartphone', lock: 'lock', display: 'monitor', sound: 'volume', help: 'keyboard', about: 'help' };
   // grouped by what you come to change (18 ธ.ค. 2026, docs/ui.md "ตั้งค่า"): a search box, and the current value under some titles
   $('#setNav').insertAdjacentHTML('beforeend', '<input type="search" class="set-search" id="setSearch" placeholder="ค้นหาการตั้งค่า" aria-label="ค้นหาการตั้งค่า" autocomplete="off" spellcheck="false">'
     + setSecs.map((s) => (s.dataset.group ? `<div class="set-nav-g">${esc(s.dataset.group)}</div>` : '') + `<button type="button" data-sec="${s.dataset.sec}"><span class="sn-ico">${ic(SET_IC[s.dataset.sec] || 'dot')}</span><span class="sn-t"><span>${esc(s.dataset.title)}</span><small class="sn-sum" hidden></small></span></button>`).join(''));
@@ -5614,6 +5711,7 @@ function ibxLinkHTML(s, sync) {
   const SET_SUM = {
     lang: () => optText(sform.lang),
     ai: () => (state.config && state.config.ai ? aiName(state.config.ai.provider) : 'Claude'),
+    assistant: () => asstName(),
     perm: () => optText(sform.permissionMode),
     notify: () => { const on = [sform.notify.checked && 'บนจอ', $('#pushOn').checked && 'มือถือ', $('#mailOn') && $('#mailOn').checked && 'อีเมล'].filter(Boolean); return on.length ? on.join(' · ') : 'ปิดอยู่'; },
     cal: () => (state.calendar && state.calendar.configured ? 'เชื่อมแล้ว' : 'ยังไม่เชื่อม'),
@@ -5688,8 +5786,8 @@ function ibxLinkHTML(s, sync) {
   function nightNote() {
     const on = sform.nightOn.checked, a = sform.nightFrom.value || '18:00', b = sform.nightUntil.value || '06:00';
     $$('.night-times input').forEach((i) => { i.disabled = !on; });
-    $('#nightNote').textContent = !on ? 'ปิดอยู่: บทสนทนาจะไม่ถูกล้างเองตามเวลา (ยังเริ่มใหม่เมื่อแคชหมดได้ถ้าเปิด "เริ่มบทสนทนาใหม่เมื่อแคชหมด" ในหมวดความจำและค่าใช้จ่าย)'
-      : a === b ? 'ล้างได้ทั้งวัน (เวลาเริ่มกับเวลาจบเท่ากัน)' : `ทำงานทุกวัน ${a}–${b} น.${a > b ? ' (ข้ามเที่ยงคืน)' : ''} เช็กทุก 5 นาที`;
+    $('#nightNote').textContent = !on ? 'ปิดอยู่'
+      : a === b ? 'ทำงานตลอดทั้งวัน' : `ทำงานทุกวัน ${a}–${b} น.${a > b ? ' (ข้ามเที่ยงคืน)' : ''}`;
   }
   for (const n of ['nightOn', 'nightFrom', 'nightUntil']) sform[n].addEventListener('input', nightNote);
   /* email when a permission waits too long: its own save (the App Password stays on the server, data/mail.json) */
@@ -5733,39 +5831,24 @@ function ibxLinkHTML(s, sync) {
     $('#mailTest').addEventListener('click', () => { mailSave(); send({ t: 'mail-test' }); toast('กำลังส่งอีเมลทดสอบ…'); });
   }
 
-  // settings → ความจำและค่าใช้จ่าย: skills and connectors only when a run needs them, the chat rules in full every N messages
+  // settings → ขั้นสูง: skills and connectors only when a run needs them, the chat rules in full every N messages
   let reachData = null;
   const REACH_RUN = 25;   // the example conversation the rules line counts with
   function reachHow() {
     const li = (t) => `<li>${t}</li>`;
     const d = reachData || {}, n = (d.skills || []).length;
     const sk = sform.skills.value;
-    $('#reachSkillsHow').innerHTML = (sk === 'auto' ? [
-      `พนักงานเห็นแค่ชื่อ skill${n ? ` ${n} ตัว` : ''} ในบทสนทนา ไม่มีคำอธิบายยาวๆ`,
-      'งานตรงกับ skill ไหน พนักงานเปิดคู่มือเองด้วยเครื่องมือ skill ของออฟฟิศ เสีย token เฉพาะคู่มือที่เปิด',
-      'พิมพ์ <code>/ชื่อ skill</code> ในข้อความ เช่น <code>/frontend-design</code> = โหลด skill ทั้งหมดให้ในรอบนั้น',
-      'เปิดกลางบทสนทนาแล้วแคชไม่หาย เขียนเพิ่มราว 10k token ครั้งเดียว',
-    ] : sk === 'all' ? [
-      'ทุกบทสนทนามีรายการ skill เต็ม ราว 14k token ถูกอ่านซ้ำทุกครั้งที่ AI คิด',
-      'เหมาะเมื่อพนักงานใช้ skill เกือบทุกงาน',
-    ] : [
-      'พนักงานไม่มี skill เลย พิมพ์ <code>/ชื่อ skill</code> ก็ไม่โหลด',
-    ]).map(li).join('');
+    $('#reachSkillsHow').innerHTML = li(sk === 'auto' ? 'พนักงานเปิดเองเมื่องานตรงกัน หรือพิมพ์ <code>/skill-name</code> ในแชทเพื่อสั่งเปิด'
+      : sk === 'all' ? 'พร้อมใช้ทุกแชท แต่ใช้โควตามากกว่า (ราว 14k token ต่อแชท)' : 'พนักงานใช้ Skill ไม่ได้ แม้พิมพ์ <code>/skill-name</code>');
     $('#reachSkillsMore').hidden = sk === 'off' || !n;
     const cn = sform.connectors.value;
     sform.connectorWords.closest('label').hidden = cn !== 'auto';
-    const seen = (d.connectors || []).length ? `connector ในบัญชีนี้: ${esc(d.connectors.join(', '))}` : 'ยังไม่รู้ว่าบัญชีนี้เชื่อม connector อะไรไว้ (รู้หลังพนักงานเปิดใช้ครั้งแรก)';
-    $('#reachConn').innerHTML = (cn === 'auto' ? 'เปิดเฉพาะรอบที่มีคำในช่องด้านบน รอบอื่นไม่มี connector เปิดกลางบทสนทนาแล้วแคชไม่หาย · ' : cn === 'all' ? 'ทุกรอบมี connector ราว 4k token · ' : 'พนักงานใช้ Gmail, Drive ฯลฯ ไม่ได้เลย · ') + seen;
+    const seen = (d.connectors || []).length ? `บัญชีนี้เชื่อมไว้: ${esc(d.connectors.join(', '))}` : 'จะรู้ว่าบัญชีเชื่อมอะไรไว้หลังพนักงานเปิดใช้ครั้งแรก';
+    $('#reachConn').innerHTML = (cn === 'auto' ? '' : cn === 'all' ? '<span>ใช้โควตามากกว่า (ราว 4k token ต่อแชท) ·</span> ' : '<span>พนักงานใช้ Gmail, Drive ฯลฯ ไม่ได้ ·</span> ') + `<span>${seen}</span>`;
     const every = Math.min(50, Math.max(1, Math.round(Number(sform.rulesEvery.value)) || 10));
-    const full = (d.rules && d.rules.full) || 1800, brief = (d.rules && d.rules.brief) || 70;
-    const fulls = Math.ceil(REACH_RUN / every), now = fulls * full + (REACH_RUN - fulls) * brief, before = REACH_RUN * full;
-    const k = (x) => x.toLocaleString('th-TH');
     $('#reachRulesHow').innerHTML = [
-      `กฎเต็มยาว ${k(full)} ตัวอักษร ข้อความระหว่างกลางส่งบรรทัดสั้น ${k(brief)} ตัวอักษรแทน กฎเดิมยังอยู่ในบทสนทนาและใช้ทุกข้อความ`,
-      every === 1 ? 'ตอนนี้ = ส่งเต็มทุกข้อความแบบเดิม' : `แชท ${REACH_RUN} ข้อความ: กฎซ้ำในบทสนทนา ${k(now)} ตัวอักษร จาก ${k(before)} (ส่งเต็ม ${fulls} ครั้ง)`,
-      'ส่งเต็มเสมอเมื่อเริ่มบทสนทนาใหม่ (ล้างความจำ แคชหมด รีสตาร์ตแอป) เปิด/ปิด Caveman หรือเปลี่ยนคนในทีม',
-      'ยิ่งห่าง ยิ่งประหยัด แต่บทสนทนายาวมาก AI อาจลืมเขียน [[LOG]] ถ้าเห็นแบบนั้นให้ลดตัวเลขลง 1 = ทุกข้อความแบบเดิม',
-      'ไม่ใช้กับการโทร แชทที่ชวนเพื่อน และงาน (ticket) ซึ่งส่งกฎเต็มทุกครั้ง',
+      every === 1 ? 'เตือนทุกข้อความ แม่นที่สุดแต่ใช้โควตามากที่สุด' : `แชท ${REACH_RUN} ข้อความ เตือนเต็ม ${Math.ceil(REACH_RUN / every)} ครั้ง`,
+      'ถ้าพนักงานเริ่มลืมลง Log work ให้ลดตัวเลขลง',
     ].map(li).join('');
   }
   function reachFill(st) {
@@ -5799,7 +5882,7 @@ function ibxLinkHTML(s, sync) {
     sform.calUrl.placeholder = cal.configured ? `เชื่อมแล้ว (${cal.source}) วางลิงก์ใหม่ถ้าต้องการเปลี่ยน` : 'https://outlook.office365.com/owa/calendar/…/calendar.ics';
     sform.calDays.value = String(cal.days || 7);
     sform.calRefresh.value = String(cal.refreshMin || 10);
-    $('#calStatus').textContent = cal.configured ? (cal.error ? `เชื่อมแล้ว แต่ซิงค์ล่าสุดไม่สำเร็จ: ${cal.error}` : `เชื่อมแล้ว มี ${cal.events.length} นัดในช่วงที่ดึงมา`) : 'นัดจาก Outlook จะขึ้นในแท็บปฏิทิน ป้ายมุมจอ และจอในห้องประชุมของออฟฟิศ';
+    $('#calStatus').textContent = cal.configured ? (cal.error ? `เชื่อมแล้ว แต่ซิงค์ล่าสุดไม่สำเร็จ: ${cal.error}` : `เชื่อมแล้ว มี ${cal.events.length} นัดในช่วงที่ดึงมา`) : 'ยังไม่ได้เชื่อม วางลิงก์ด้านล่างแล้วกดบันทึก';
     $('#calDisconnect').hidden = !cal.configured;
     calClear = false;
     renderMail();
@@ -5815,7 +5898,8 @@ function ibxLinkHTML(s, sync) {
     else $('#remoteBody').innerHTML = $('#tsBody').innerHTML = '<p class="remote-note">คุณกำลังใช้จากอุปกรณ์อื่น ตั้งค่านี้ได้จากคอมเท่านั้น</p>';
     $('#setSearch').value = '';
     filterSet();
-    showSet(focus === 'cal' ? 'cal' : focus === 'install' ? 'mobile' : focus === 'help' ? 'help' : focus === 'ai' ? 'ai' : setCurrent);
+    companion.prepare();
+    showSet(focus === 'display' ? 'display' : focus === 'cal' ? 'cal' : focus === 'install' ? 'mobile' : focus === 'help' ? 'help' : focus === 'ai' ? 'ai' : focus === 'assistant' ? 'assistant' : setCurrent);
     if (focus === 'cal') setTimeout(() => sform.calUrl.focus(), 50);
     const pl = state.config.player;
     sform.playerName.value = pl.name;
@@ -5827,6 +5911,10 @@ function ibxLinkHTML(s, sync) {
     $('#officeAiCard').hidden = !local;
     const oa = state.config.ai;
     officeChooser.open(oa || { provider: 'claude' });
+    $('#asstCard').hidden = !local;
+    sform.asstOwn.checked = !!state.config.assistantAI;
+    asstNow();
+    asstShow(true);
     $('#aiAccCard').hidden = !local;
     renderAccounts();
     if (local) send({ t: 'ai-account', op: 'refresh' });
@@ -5895,9 +5983,9 @@ function ibxLinkHTML(s, sync) {
   sform.addEventListener('submit', (e) => {
     e.preventDefault();
     const rooms = [...$('#roomList').children].map((li) => ({ id: li.dataset.id || null, color: li.querySelector('input[type=color]').value, name: li.querySelector('input[type=text]').value }));
-    if (rooms.some((r) => !r.name.trim())) { showSet('office'); return toast('ตั้งชื่อให้ทุกห้องก่อนบันทึก', 'error'); }
-    if (!sform.officeName.value.trim()) { showSet('office'); sform.officeName.focus(); return toast('ตั้งชื่อออฟฟิศด้วย', 'error'); }
-    if (!sform.editorCommand.value.trim()) { showSet('editor'); sform.editorCommand.focus(); return toast('ใส่คำสั่งเปิด editor ด้วย เช่น code', 'error'); }
+    if (rooms.some((r) => !r.name.trim())) { showSet('me'); return toast('ตั้งชื่อให้ทุกห้องก่อนบันทึก', 'error'); }
+    if (!sform.officeName.value.trim()) { showSet('me'); sform.officeName.focus(); return toast('ตั้งชื่อออฟฟิศด้วย', 'error'); }
+    if (!sform.editorCommand.value.trim()) { showSet('cal'); sform.editorCommand.focus(); return toast('ใส่คำสั่งเปิด editor ด้วย เช่น code', 'error'); }
     voice.lang = sform.voiceLang.value;
     voice.autoSend = sform.voiceAuto.checked;
     localStorage.setItem('ao.voiceLang', voice.lang);
@@ -5909,6 +5997,7 @@ function ibxLinkHTML(s, sync) {
     if (!talk.enabled && talk.on) setTalk(false);
     localStorage.setItem('ao.standup', sform.standupOn.checked ? '1' : '0');
     localStorage.setItem('ao.wrap', sform.wrapOn.checked ? '1' : '0');
+    companion.save();
     display.quality = sform.quality.value;
     if (sform.office25Style.value !== Office.office25) {
       Office.setOffice25(sform.office25Style.value);
@@ -5938,11 +6027,15 @@ function ibxLinkHTML(s, sync) {
     const calUrl = sform.calUrl.value.trim();
     if (calUrl && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     const textAI = sform.textProvider.value ? { provider: sform.textProvider.value, model: textPicker.get(), effort: sform.textEffort.value } : null;
-    if (state.client.local && textAI && !textAI.model) return toast('ใส่ชื่อโมเดลสำหรับงานข้อความส่วนกลาง', 'error');
+    if (state.client.local && textAI && !textAI.model) return toast('เลือกโมเดลของ AI สำหรับงานเบื้องหลัง', 'error');
     // a pick that is not signed in yet leaves the office AI as it was
     const officeAI = officeChooser.ready() ? officeChooser.value() : undefined;
     if (state.client.local && officeAI && state.config.providers[officeAI.provider]?.required && !officeAI.model) return toast('เลือกโมเดลของ AI ของออฟฟิศ', 'error');
+    // off = the default. A pick that is not signed in yet leaves the assistant as it was
+    const assistantAI = !sform.asstOwn.checked ? null : asstChooser.ready() ? asstChooser.value() : undefined;
+    if (state.client.local && assistantAI && state.config.providers[assistantAI.provider]?.required && !assistantAI.model) return toast('เลือกโมเดลของ AI ของผู้ช่วย', 'error');
     if (send({ t: 'save-settings', settings: {
+      assistantAI: state.client.local ? assistantAI : undefined,
       textAI: state.client.local ? textAI : undefined,
       officeAI: state.client.local ? officeAI : undefined,
       calendar: { icsUrl: calUrl, clear: calClear, days: Number(sform.calDays.value), refreshMin: Number(sform.calRefresh.value) },
@@ -6063,7 +6156,7 @@ function ibxLinkHTML(s, sync) {
   Office.voiceHint = voiceOk;
   $('.voice-hint').hidden = !voiceOk;
   if (!SR) { $('#micBtn').hidden = true; $('#voiceNote').textContent = 'เบราว์เซอร์นี้ยังแปลงเสียงเป็นข้อความไม่ได้ ใช้ Chrome หรือ Edge'; }
-  else if (!window.isSecureContext) { $('#micBtn').hidden = true; $('#voiceNote').textContent = 'ไมค์ใช้ได้เมื่อเปิดผ่าน https เท่านั้น บนมือถือทำตามหมวด ใช้บนมือถือ → ติดตั้งเป็นแอปเต็มจอ แล้วไมค์จะใช้ได้ด้วย'; }
+  else if (!window.isSecureContext) { $('#micBtn').hidden = true; $('#voiceNote').textContent = 'ไมค์ใช้ได้เมื่อเปิดผ่าน https เท่านั้น บนมือถือทำตาม ตั้งค่า → มือถือ → ติดตั้งเป็นแอปเต็มจอ'; }
   // one button: tap = say it once into the box, hold = talk mode (sends by itself, reads the reply out, listens again)
   const MIC_HOLD = 500;
   const micHold = { timer: 0, fired: false };
@@ -6417,10 +6510,10 @@ function ibxLinkHTML(s, sync) {
     if (msg.error) return ttsNote(msg.error, 'warn');
     const used = info.chars ? ` · เดือนนี้ใช้ไป ${Number(info.chars).toLocaleString()} ตัวอักษร` : '';
     const vs = info.voices && info.voices.length ? ` (${info.voices.join(', ')})` : '';
-    if (info.cloud && info.provider === 'edge') ttsNote(`ใช้เสียง Edge Natural อยู่${vs} · ฟรี ไม่ต้องใช้ key แต่เป็นช่องทางที่ Microsoft ไม่ได้เปิดให้ใช้อย่างเป็นทางการ ถ้าวันไหนใช้ไม่ได้ จะกลับไปใช้เสียงของเบราว์เซอร์เอง`, msg.ok ? 'ok' : '');
+    if (info.cloud && info.provider === 'edge') ttsNote(`ใช้เสียง Edge อยู่${vs} · ฟรี ไม่ต้องใช้ key แต่เป็นช่องทางที่ Microsoft ไม่ได้เปิดให้ใช้อย่างเป็นทางการ ถ้าวันไหนใช้ไม่ได้ จะกลับไปใช้เสียงของเบราว์เซอร์เอง`, msg.ok ? 'ok' : '');
     else if (info.cloud) ttsNote(`ใช้เสียง Azure อยู่${vs}${used}`, msg.ok ? 'ok' : '');
     else if (info.provider === 'azure') ttsNote('ใส่ key ของ Azure Speech แล้วกด ใช้ค่านี้');
-    else ttsNote(`ใช้เสียงของเบราว์เซอร์อยู่ ฟังดูเป็นหุ่นยนต์และขึ้นกับเครื่อง (Chrome บน Windows มักไม่มีเสียงไทย) · อยากได้เสียงเหมือนคนฟรี เลือก "เสียง Edge Natural"${used}`);
+    else ttsNote(`ใช้เสียงของเบราว์เซอร์อยู่ ฟังดูเป็นหุ่นยนต์และขึ้นกับเครื่อง (Chrome บน Windows มักไม่มีเสียงไทย) · อยากได้เสียงเหมือนคนฟรี เลือก "เสียง Edge"${used}`);
   }
   $('#ttsProvider').addEventListener('change', () => { $('#ttsAzure').hidden = $('#ttsProvider').value !== 'azure'; });
   $('#ttsApply').addEventListener('click', () => {
@@ -7839,7 +7932,7 @@ function ibxLinkHTML(s, sync) {
     $('#remoteAwake').checked = info.keepAwake;
     const box = $('#remoteBody');
     if (!info.enabled) {
-      box.innerHTML = `<p class="remote-note">เปิดแล้วจะได้ QR code ให้มือถือสแกน มือถือเป็นแค่รีโมต พนักงานยังทำงานและแก้โค้ดบนคอมเครื่องนี้เหมือนเดิม คอมต้องเปิดอยู่และเปิด Deskside Office ไว้</p>`;
+      box.innerHTML = `<p class="remote-note">งานยังทำบนคอมเครื่องนี้ จึงต้องเปิดคอมและแอปไว้</p>`;
       return;
     }
     const card = (l, cls, title, extra = '') => `<div class="remote-link ${cls}"><img alt="QR code" src="data:image/svg+xml;utf8,${encodeURIComponent(l.qr)}"><b>${esc(title)}</b>${extra}<code>${esc(l.url.replace(/key=.*/, 'key=…'))}</code><button type="button" class="btn small ghost" data-copy="${esc(l.url)}">คัดลอกลิงก์</button></div>`;
@@ -7848,7 +7941,7 @@ function ibxLinkHTML(s, sync) {
     html += '</div>';
     if (!info.links.length) html += '<p class="remote-note">ไม่พบ Wi-Fi ที่ต่ออยู่</p>';
     html += `<p class="remote-note"><b>ใช้ในบ้านหรือออฟฟิศ:</b> มือถือกับคอมต้องต่อ Wi-Fi วงเดียวกัน แล้วสแกน QR ของ Wi-Fi ครั้งแรก Windows อาจถามเรื่อง Firewall ให้กด Allow สำหรับ Private networks (Wi-Fi บริษัทบางที่บล็อกการเชื่อมต่อระหว่างเครื่อง)</p>
-      <p class="remote-note"><b>ใช้นอกบ้าน ใช้ไมค์ หรือติดตั้งเป็นแอปเต็มจอ:</b> ต้องเป็น https ใช้หมวด <a href="#" data-goset="tailscale">Tailscale</a> แทน (ไม่ต้องสแกน QR)</p>
+      <p class="remote-note"><b>ใช้นอกบ้าน ใช้ไมค์ หรือติดตั้งเป็นแอปเต็มจอ:</b> ต้องเป็น https ใช้ <a href="#" data-goset="tailscale">Tailscale</a> ด้านล่างแทน (ไม่ต้องสแกน QR)</p>
       <p class="remote-note">ลิงก์ใน QR มีรหัสลับ ใครได้ไปก็สั่งพนักงานแก้ไฟล์ในคอมคุณได้ ถ้าเผลอแชร์ให้กดเปลี่ยนรหัส มือถือทุกเครื่องจะต้องสแกนใหม่</p>
       <button type="button" class="btn small ghost danger" id="remoteRotate">เปลี่ยนรหัส</button>`;
     box.innerHTML = html;
@@ -7857,7 +7950,7 @@ function ibxLinkHTML(s, sync) {
     }));
     $('#remoteRotate').addEventListener('click', async () => { if (await ask({ title: 'เปลี่ยนรหัสเข้าใช้?', text: 'มือถือทุกเครื่องที่เคยสแกนจะต้องสแกน QR ใหม่', ok: 'เปลี่ยนรหัส', danger: true })) send({ t: 'remote-rotate' }); });
   }
-  $('#remoteBody').addEventListener('click', (e) => { const g = e.target.closest('[data-goset]'); if (g) { e.preventDefault(); showSet(g.dataset.goset); } });
+  $('#remoteBody').addEventListener('click', (e) => { const g = e.target.closest('[data-goset]'); if (g) { e.preventDefault(); showSet('mobile'); $('#tsCard').scrollIntoView({ block: 'start' }); } });
   $('#remoteEnabled').addEventListener('change', (e) => send({ t: 'remote-set', enabled: e.target.checked }));
 
   /* ================= Tailscale: the app on https for your own devices (tailscale serve), on/off from here ================= */
@@ -7878,7 +7971,7 @@ function ibxLinkHTML(s, sync) {
       html += `<div class="ts-link"><span>ลิงก์สำหรับมือถือ</span><code>${esc(info.url)}</code><div class="ts-acts"><button type="button" class="btn small ghost" data-ts-copy>คัดลอกลิงก์</button><a class="btn small ghost" href="${esc(info.url)}" target="_blank" rel="noopener">ลองเปิด</a></div></div>
         <ol class="ts-steps"><li>ติดตั้งแอป Tailscale บนมือถือ แล้วล็อกอินบัญชี <b>${esc(info.owner)}</b> ให้ขึ้น Connected</li><li>เปิดลิงก์ด้านบนในมือถือ (Android ใช้ Chrome) เข้าได้เลยไม่ต้องสแกนหรือใส่รหัส</li><li>อยากได้ไอคอนเต็มจอ: เมนูเบราว์เซอร์ → เพิ่มไปยังหน้าจอหลัก</li></ol>
         <p class="remote-note">ใช้ได้เฉพาะเครื่องในบัญชี Tailscale ของคุณ ไม่เปิดออกอินเทอร์เน็ต ใช้ไมค์และโทรสั่งงานได้เพราะเป็น https</p>`;
-    } else if (info.running && !info.pending) html += '<p class="remote-note">เปิดสวิตช์แล้วมือถือที่ล็อกอิน Tailscale บัญชีเดียวกันจะเปิดแอปได้จากทุกที่ (4G ก็ได้) ไม่ต้องสแกน QR</p>';
+    } else if (info.running && !info.pending) html += '<p class="remote-note">เปิดแล้วไม่ต้องสแกน QR ใช้เน็ตมือถือก็ได้</p>';
     box.innerHTML = html;
   }
   $('#tsServe').addEventListener('change', (e) => { send({ t: 'ts-serve', on: e.target.checked }); e.target.disabled = true; });
@@ -7944,7 +8037,7 @@ function ibxLinkHTML(s, sync) {
     if (standalone()) { box.innerHTML = '<p class="remote-note">เปิดเป็นแอปเต็มจออยู่แล้ว</p>'; return; }
     if (iconInTab()) {
       box.innerHTML = `<p class="remote-note">ไอคอนนี้เป็น<b>ทางลัด</b> เพราะลิงก์เป็น http (Chrome บน Android สร้างแอปจริงได้เฉพาะ https แม้ตั้ง flag แล้ว) ระบบจะเปิดเต็มจอให้เองเมื่อแตะจอ ถ้าปัดย้อนกลับแล้วหลุดเต็มจอ แตะจออีกครั้ง</p>
-        <p class="remote-note">อยากได้แอปจริงที่เปิดมาเต็มจอทันที: ใช้ลิงก์ https จาก ตั้งค่า → มือถือ → Tailscale บนคอม แล้วติดตั้งใหม่</p>`;
+        <p class="remote-note">อยากได้แอปจริงที่เปิดมาเต็มจอทันที: ใช้ลิงก์ https จาก ตั้งค่า → มือถือ บนคอม แล้วติดตั้งใหม่</p>`;
       return;
     }
     if (installPrompt) {
@@ -7958,7 +8051,7 @@ function ibxLinkHTML(s, sync) {
     }
     const origin = location.origin;
     box.innerHTML = `<p class="remote-note">Chrome ให้ติดตั้งเป็นแอปเต็มจอได้เฉพาะลิงก์ <b>https</b> ลิงก์ที่ใช้อยู่ตอนนี้เป็น http จึงเพิ่มได้แค่ทางลัดที่เปิดในเบราว์เซอร์ เลือกทำทางใดทางหนึ่ง:</p>
-      <p class="remote-note"><b>ทาง 1 (แนะนำ):</b> ใช้ลิงก์ https จาก ตั้งค่า → มือถือ → Tailscale บนคอม ใช้นอกบ้านได้ด้วย</p>
+      <p class="remote-note"><b>ทาง 1 (แนะนำ):</b> ใช้ลิงก์ https จาก ตั้งค่า → มือถือ บนคอม ใช้นอกบ้านได้ด้วย</p>
       <p class="remote-note"><b>ทาง 2 บอก Chrome ว่าเชื่อลิงก์นี้</b> (ทำครั้งเดียว):</p>
       <ol class="remote-note install-steps">
         <li>เปิดแท็บใหม่ แล้ววางที่อยู่นี้ในช่อง URL <button type="button" class="btn small ghost" data-copy="chrome://flags/#unsafely-treat-insecure-origin-as-secure">คัดลอก</button><br><code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
@@ -8272,12 +8365,12 @@ function ibxLinkHTML(s, sync) {
   // one floating card per service
   function svcCard(p, sv) {
     const key = svcKey(p, sv), s = srvFor(key), st = s.status || 'stopped', local = srvLocal();
-    const want = sv.command.replace(/\{port\}/g, String(sv.port || 0));
+    const want = sv.command.replace(/\{port\}/g, String((srvLive(s) && s.port) || sv.port || 0));
     const live = srvLive(s), busy = st === 'stopping';
     const port = live ? s.port : sv.port;
     const long = st === 'starting' && s.startedAt && Date.now() - s.startedAt > 90000;
     const when = st === 'starting' && s.startedAt ? srvSecs(Date.now() - s.startedAt) : live && s.startedAt ? srvDur(Date.now() - s.startedAt) : st === 'crashed' && s.endedAt ? ago(s.endedAt) : '';
-    const tip = [live && s.pid ? `pid ${s.pid}` : '', s.adopted ? 'รันต่อจากก่อนแอปรีสตาร์ต' : ''].filter(Boolean).join(' · ');
+    const tip = [live && s.pid ? `pid ${s.pid}` : '', s.external ? 'เปิดไว้จากนอกออฟฟิศ' : s.adopted ? 'รันต่อจากก่อนแอปรีสตาร์ต' : ''].filter(Boolean).join(' · ');
     const changed = live && s.command && s.command !== want;
     const cmd = live && s.command ? s.command : want;
     // which env file it starts with (.env.dev / .env.uat / .env.prod …): picked here, used on the next Start / Restart
@@ -8301,7 +8394,7 @@ function ibxLinkHTML(s, sync) {
       ${st === 'crashed' && s.error ? `<p class="sc-err">${esc(s.error)}</p>` : ''}
       ${long ? `<p class="sc-hint">ยังไม่มีอะไรตอบที่${port ? ` :${port}` : 'พอร์ต'} ดู log ว่าค้างตรงไหน</p>` : ''}
       ${changed ? '<p class="sc-hint">แก้คำสั่งแล้ว กด ↻ เพื่อใช้คำสั่งใหม่</p>' : ''}
-      <div class="sc-acts">${main}<span class="spacer"></span>${icons}</div>
+      <div class="sc-acts">${main}${local && p.id === state.config.activeProject && st === 'running' ? '<button type="button" class="btn small" data-sact="preview">Live Preview</button>' : ''}<span class="spacer"></span>${icons}</div>
     </li>`;
   }
   function srvHead(p) {
@@ -8457,6 +8550,7 @@ function ibxLinkHTML(s, sync) {
     const ids = { projectId: p.id, serviceId: w.s.id };
     if (act === 'start' || act === 'restart') { srvLogOf.set(p.id, key); send({ t: act === 'start' ? 'srv-start' : 'srv-restart', ...ids }); }
     if (act === 'stop') send({ t: 'srv-stop', ...ids });
+    if (act === 'preview') { $('#srvDialog').close(); team.open('preview', '', '', w.s.id); }
     if (act === 'open') window.open(srvFor(key).url, '_blank', 'noopener');
     if (act === 'log') { if (srvLogOf.get(p.id) === key) { srvLogOf.delete(p.id); renderServers(); } else { showLog(key); renderServers(); } }
   });
@@ -8872,6 +8966,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     Object.assign(replay, { on: true, playing: true, t0: Math.min(...marks) - 60000, t1: Date.now(), sig: {}, mSig: '' });
     replay.t = replay.lastT = replay.t0;
     closeChat();
+    team.closePage();
     $('#replayBar').hidden = false;
     document.body.classList.add('replaying');
     Office.setZoom(1);
@@ -9101,9 +9196,9 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   /* ================= display quality (per browser) ================= */
 
   const QUALITY_NOTE = {
-    smooth: '60 fps ตลอด ภาพคมเต็มความละเอียดจอ ตัวละครหายใจ แผงกระจกเบลอ ตอนนิ่งยังวาด 30 fps (กินเครื่องที่สุด)',
-    balanced: '60 fps ตอนคุณเดินหรือเลื่อนกล้อง 30 fps ตอนพนักงานเดินเล่น ตอนนิ่ง 15 fps ความละเอียดสูงสุด 1.5 เท่า ไม่เบลอแผงกระจก',
-    saver: '30 fps ตอนเคลื่อนไหว พนักงานเดินเล่น 20 fps ตอนนิ่ง 8 fps ความละเอียดเท่าจอปกติ ปิดเอฟเฟกต์ฟ้า พลุ และแสงเรือง',
+    smooth: 'ภาพคมและลื่นที่สุด เหมาะกับเครื่องแรงที่เสียบปลั๊กอยู่',
+    balanced: 'ลื่นตอนคุณขยับ และพักเครื่องตอนภาพนิ่ง',
+    saver: 'ลดความลื่นและปิดเอฟเฟกต์ ช่วยให้เครื่องเย็นและแบตอยู่นานขึ้น',
   };
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const display = { quality: localStorage.getItem('ao.quality') || (coarse ? 'saver' : 'balanced'), weather: localStorage.getItem('ao.weather') || 'auto', showFps: localStorage.getItem('ao.showFps') === '1', sfx: localStorage.getItem('ao.sfx') !== '0', notify: localStorage.getItem('ao.notify') === '1' };
@@ -9117,16 +9212,33 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
   sform.quality.addEventListener('change', () => { $('#qualityNote').textContent = QUALITY_NOTE[sform.quality.value]; });
 
   const followTask = window.mountFollowTask({
+    preview: (id, agent) => team.open('preview', id, agent),
     state, Office, replay, trc, pulses, esc, ic, av, clock, agentName, actSay, nxVerb, nxText, ACT_TEXT, STATUS, waitsForYou,
     loadTrace, traceWhat, requestDir, deskFiles, deskHunk, openDiff, openReview, openTerm, openChat,
     closeChat, toggleSide, placePermits, renderPermits, toast,
   });
+  const team = window.mountTeam({
+    state, esc, av, ic, clock, agentName, requestDir, send, assistantAI: () => asstName(), openReview, openServers, followTask,
+    closeChat, toggleSide, toast, waitsForYou, STATUS, replay,
+    assistant: () => companion, openWeb, pickPoint, deskWeb: (id, img) => Office.setDeskWeb(id, img),
+  });
+  const companion = window.mountOfficeAI({
+    state, Office, team, followTask, agentName, ACT_TEXT, replay, waitsForYou, send, toast,
+    closeChat, toggleSide, openReview, openSettings, showTab,
+  });
+  const firstTour = window.mountTour({
+    state, esc, av, toast,
+    newTask: () => newPick($('#zoneTabs .dk[data-act="new"]')),
+    openDone: () => { showTab('tickets'); if ($('#app').classList.contains('side-hidden')) toggleSide(false); },
+  });
   Office.mount($('#office'), {
-    onWorkHours: followTask.hoursChanged,
+    onWorkHours: () => { followTask.hoursChanged(); companion.update(); },
+    onOfficeFrame: companion.position,
     quality: display.quality,
     onSelect: (id) => { state.selected = id; Office.select(id); },
     onTalk: (id) => openChat(id, 'office'),
     onDiff: (id) => openDiff({ agentId: id }),
+    onDeskWeb: (id) => openWeb({ agentId: id }),
     onObject: (kind) => {
       if (kind === 'inbox') openReview();
       else if (kind === 'ci') openCI();
@@ -9423,7 +9535,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     if (!pushOk()) {
       on.checked = false; on.disabled = true;
       note.textContent = !window.isSecureContext
-        ? 'เครื่องนี้เปิดผ่าน http จึงใช้ push ไม่ได้ บนมือถือให้เปิดผ่านลิงก์ https ของ Tailscale (ตั้งค่า → มือถือ → Tailscale บนคอม) แล้วเปิดสวิตช์นี้บนมือถือ'
+        ? 'เครื่องนี้เปิดผ่าน http จึงใช้ push ไม่ได้ บนมือถือให้เปิดผ่านลิงก์ https ของ Tailscale (ตั้งค่า → มือถือ บนคอม) แล้วเปิดสวิตช์นี้บนมือถือ'
         : /iPhone|iPad/.test(navigator.userAgent) ? 'บน iPhone ต้องติดตั้งเป็นแอปก่อน (แชร์ → เพิ่มไปยังหน้าจอโฮม) แล้วเปิดจากไอคอน' : 'เบราว์เซอร์นี้ไม่รองรับ push';
       return;
     }
@@ -12852,6 +12964,11 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     add('คำสั่ง', ic('flask'), 'ผลเทสต์', 'ดูผลล่าสุดหรือรันใหม่', () => openCI(), 'ci test');
     add('คำสั่ง', ic('calendar'), 'ปฏิทินเต็ม', 'Outlook วัน/สัปดาห์/เดือน', () => openCalendarView(), 'calendar');
     add('คำสั่ง', ic('rewind'), 'ย้อนดูวันนี้', 'เล่นสิ่งที่เกิดขึ้นวันนี้ใหม่', () => startReplay(), 'replay');
+    add('คำสั่ง', ic('book'), 'สอนใช้งาน', 'ฝึกส่งงาน ดูบอร์ด ตอบคำขออนุญาต และอื่นๆ', () => firstTour.start(), 'tour help tutorial วิธีใช้ เริ่มต้น');
+    add('คำสั่ง', ic('bot'), 'Office AI', companion.name(), () => companion.open(), 'ผู้ช่วยประจำออฟฟิศ ' + companion.name());
+    add('คำสั่ง', ic('bot'), 'เลขา AI', 'ถามเรื่องงาน', () => team.open(), 'ai secretary');
+    add('คำสั่ง', ic('users'), 'จัดทีม', 'Smart Assignment', () => team.open('assign'), 'smart assignment');
+    add('คำสั่ง', ic('monitor'), 'Live Preview', 'ดูเว็บจริง', () => team.open('preview'), 'inspect interact');
     add('คำสั่ง', ic('target'), 'Follow Task', 'ตามไปที่โต๊ะ', () => followTask.toggle(), 'follow task ติดตามงาน จอ ไทม์ไลน์');
     add('คำสั่ง', ic('list'), 'Log work', 'งานที่พนักงานลงไว้ทุกวัน และข้อความสำหรับ /log-work', () => openWorklog(), 'log work timesheet ลงชั่วโมง');
     add('คำสั่ง', ic('inbox'), 'กล่องงานเข้า', 'งาน To-Do ที่ดึงมาจากเว็บงาน เลือกสร้างเป็นงานในระบบ', () => openInbox(), 'inbox sync import to-do todo ดึงงาน งานเข้า นำเข้า');
@@ -12959,10 +13076,10 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
           row('cache', 'คุยต่อภายใน ~1 ชม. บทสนทนาเดิมเป็นอ่านแคช', 'ถูกกว่าเขียนแคช 40 เท่า'),
           row('cache', 'เริ่มบทสนทนาใหม่: ต่อจาก "บทสนทนาตั้งต้น" ที่แคชไว้ร่วมกัน ไม่ต้องอ่านคู่มือโปรเจกต์ใหม่', 'ถูกลง ~4 เท่า'),
           row('auto', `เว้นเกิน 1 ชม. และยาว ≥ 40k token: เริ่มใหม่พร้อมสรุปสั้น แทนการเขียนแคชเก่าทั้งก้อน ${sw(st.coldReset, 'สวิตช์')}`),
-          row('auto', st.nightReset && st.nightReset.on === false ? 'ล้างบทสนทนาตามเวลา: ปิดอยู่ (ตั้งค่า → งานอัตโนมัติ)' : `ช่วง ${(st.nightReset || {}).from || '18:00'}–${(st.nightReset || {}).until || '06:00'} ล้างบทสนทนาที่ไม่ได้ใช้ ≥ 1 ชม. (ตั้งค่า → ทั่วไป)`),
+          row('auto', st.nightReset && st.nightReset.on === false ? 'ล้างบทสนทนาตามเวลา: ปิดอยู่ (ตั้งค่า → ประหยัดค่าใช้จ่าย)' : `ช่วง ${(st.nightReset || {}).from || '18:00'}–${(st.nightReset || {}).until || '06:00'} ล้างบทสนทนาที่ไม่ได้ใช้ ≥ 1 ชม. (ตั้งค่า → ประหยัดค่าใช้จ่าย)`),
           row('auto', `ยาวเกิน 160k token: สรุปให้เองหลังตอบ (ค่าเริ่มต้นปิด เพราะงานต่อเนื่องมักต้องอ่านไฟล์เดิมซ้ำ) ${sw(st.autoCompact === true, 'สวิตช์')}`, 'อ่านแคช 1 รอบ'),
           row('auto', `โหมด Caveman: ตอบเฉพาะสาระ ไม่เกิน 5 บรรทัด รายละเอียดถามต่อได้ (ยกเว้นโทร คุยด้วยเสียง และแผน) ${sw(st.caveman, 'สวิตช์')}`),
-          row('auto', (st.rulesEvery || 10) > 1 ? `กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) ส่งเต็มทุก ${st.rulesEvery || 10} ข้อความ ระหว่างนั้นส่งบรรทัดสั้น (ตั้งค่า → สิ่งที่ส่งให้ AI ทุกรอบ)` : 'กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) แนบเต็มทุกข้อความ (ตั้งค่า → สิ่งที่ส่งให้ AI ทุกรอบ)'),
+          row('auto', (st.rulesEvery || 10) > 1 ? `กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) ส่งเต็มทุก ${st.rulesEvery || 10} ข้อความ ระหว่างนั้นส่งบรรทัดสั้น (ตั้งค่า → ขั้นสูง)` : 'กฎการตอบ/LOG/SEND (~1,800 ตัวอักษร) แนบเต็มทุกข้อความ (ตั้งค่า → ขั้นสูง)'),
           row('auto', `skill ในเครื่อง: ${{ auto: 'เปิดเมื่อจะใช้: บทสนทนามีแค่ชื่อ พนักงานเปิดคู่มือเองเมื่องานตรง หรือพิมพ์ /ชื่อ skill', all: 'โหลดทั้งหมดทุกรอบ ราว 14k token', off: 'ปิด' }[st.skills || 'auto']} · connector claude.ai: ${{ auto: 'เปิดเมื่อข้อความเอ่ยถึง Gmail, Drive ฯลฯ', all: 'เปิดทุกรอบ ราว 4k token', off: 'ปิด' }[st.connectors || 'auto']}`),
           row('tip', 'สั่งเองได้ตลอด: ⋯ → "สรุปแล้วเริ่มใหม่"')] },
         { icon: ic('phone'), title: 'โทรสั่งงาน', model: `โมเดล ${M(mf.chat)} (เดียวกับแชท)`, color: '#5fd6b4', rows: [
@@ -13005,6 +13122,10 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
           row('free', 'ค้นในโค้ด, ดูผลกระทบ, Source Control, แก้โค้ดในแอป'),
           row('ai', '"ถาม AI" (อ่านโค้ดอย่างเดียว)', '~$0.02–0.10 / คำถาม'),
           row('cache', 'คำตอบเก่าในประวัติ 🕘 เปิดดูซ้ำไม่เสียอีก')] },
+        { icon: ic('bot'), title: 'ผู้ช่วย AI', model: esc(asstName()), color: '#e0b45a', rows: [
+          row('free', 'เลือกตัวละคร และเดินไปบอกพนักงาน'),
+          row('ai', 'ถามเรื่องงาน จัดทีม หรือแบ่งคำสั่ง ครั้งละ 1 รอบ (เลือก AI ได้ที่ ตั้งค่า → ผู้ช่วย AI)', '~$0.001 ด้วย Haiku'),
+          row('tip', 'งานที่สั่งแล้ว คิดตามโมเดลของพนักงานแต่ละคน')] },
         { icon: ic('list'), title: 'Log work', model: 'แปล / รวมเรื่อง: Haiku', color: '#7ee0a5', rows: [
           row('free', 'บันทึกงาน (มาจาก [[LOG]] ในคำตอบของพนักงาน)'),
           row('ai', 'แปลอังกฤษ / รวมเรื่องเดียวกัน', '~$0.01 / 40 รายการ'),
@@ -13235,6 +13356,8 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
     if (navigator.vibrate) navigator.vibrate(120);
   }
   async function showLock(reason) {
+    companion.offline();
+    team.reset();
     followTask.close();
     const el = lockEl();
     const was = lk.on;
@@ -13437,7 +13560,7 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
         <div class="lks-hero-tx">
           <span class="lks-pill">${here ? `✓ เครื่องนี้ใช้ได้แล้ว` : canKey ? 'ยังไม่ได้ลงทะเบียนเครื่องนี้' : 'ใช้ไม่ได้กับที่อยู่นี้'}</span>
           <h3>Windows Hello / Face ID</h3>
-          <p>${canKey ? 'ปลดล็อกด้วยนิ้ว หน้า หรือ PIN ของเครื่อง แทนการพิมพ์ PIN ของแอป กดปุ่ม Windows Hello / Face ID ที่หน้าล็อก' : 'ใช้ได้เมื่อเปิดผ่าน localhost (คอม) หรือลิงก์ https ของ Tailscale (มือถือ) เบราว์เซอร์ไม่ให้ใช้กับที่อยู่แบบตัวเลข'}</p>
+          <p>${canKey ? 'ปลดล็อกด้วยนิ้วหรือใบหน้า ไม่ต้องพิมพ์ PIN ของแอป' : 'ใช้ได้เมื่อเปิดผ่าน localhost (คอม) หรือลิงก์ https ของ Tailscale (มือถือ) เบราว์เซอร์ไม่ให้ใช้กับที่อยู่แบบตัวเลข'}</p>
           ${canKey ? `<button type="button" class="btn primary lks-add" id="lksAdd">${FP}<span>${here ? 'ลงทะเบียนเพิ่ม' : 'ลงทะเบียนเครื่องนี้'}</span></button>` : ''}
         </div>
       </section>
@@ -13446,9 +13569,9 @@ ${how}`, ok: 'เปิดหน้า Release', cancel: 'ปิด' });
       <div class="set-card lks-card">
         <div class="lks-h"><b>ล็อกอัตโนมัติ</b></div>
         <div class="lks-row"><span class="lks-kt"><b>ล็อกทุก 5 ชั่วโมง</b><small>รอบนี้ล็อกเวลา ${until} · คอมและมือถือใช้ PIN เดียวกัน</small></span><button type="button" class="btn small" id="lksNow">ล็อกตอนนี้ <kbd>Ctrl+L</kbd></button></div>
-        <div class="lks-row"><span class="lks-kt"><b>ล็อกเมื่อออกจากแอป</b><small>สลับไปแอปอื่น ปิดจอมือถือ หรือย่อหน้าต่าง นานเกินที่ตั้ง กลับมาต้องปลดล็อก (ตั้งแยกต่อเครื่อง)</small></span>
+        <div class="lks-row"><span class="lks-kt"><b>ล็อกเมื่อออกจากแอป</b><small>ไม่ได้เปิดหน้านี้นานเกินที่ตั้ง กลับมาต้องปลดล็อก (เฉพาะเครื่องนี้)</small></span>
           <select id="lksAway" class="lks-sel">${[['0', 'ปิด'], ['now', 'ทันที'], ['1', '1 นาที'], ['5', '5 นาที'], ['15', '15 นาที']].map(([v, t]) => `<option value="${v}"${awayVal() === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-        ${idleOk ? `<label class="lks-row"><span class="lks-kt"><b>ล็อกตาม Windows</b><small>ล็อกหน้าจอคอม (Win+L) หรือพักเครื่องแล้ว Deskside Office ล็อกด้วย</small></span><input type="checkbox" class="switch" id="lksWin"${lsGet('ao.winLock') === '1' ? ' checked' : ''}></label>` : ''}
+        ${idleOk ? `<label class="lks-row"><span class="lks-kt"><b>ล็อกตาม Windows</b><small>ล็อกคอม (Win+L) เมื่อไร ออฟฟิศล็อกตามด้วย</small></span><input type="checkbox" class="switch" id="lksWin"${lsGet('ao.winLock') === '1' ? ' checked' : ''}></label>` : ''}
       </div>
       <div class="set-card lks-card">
         <div class="lks-h"><b>เปลี่ยน PIN</b><small>ตัวเลข 4–6 หลัก</small></div>
