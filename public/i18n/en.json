@@ -809,6 +809,7 @@
 "cant_connect_to_the_server_yet":"Can't connect to the server yet. Check that npm start is still running",
 "this_page_has_an_update":"This page has an update",
 "reload":"Reload",
+"open_in_new_tab":"Open in new tab",
 "saved_paste_a_new_one_to":"Saved (paste a new one to change it)",
 "meeting_started":"🗓️ Meeting started: {0}",
 "meeting_has_ended_see_the_summary":"Meeting \"{0}\" has ended. See the summary in the Meeting tab",

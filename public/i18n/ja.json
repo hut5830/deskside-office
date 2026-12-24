@@ -809,6 +809,7 @@
 "cant_connect_to_the_server_yet":"サーバーに接続できません。npm startが実行中か確認してください",
 "this_page_has_an_update":"ページが更新されました",
 "reload":"再読み込み",
+"open_in_new_tab":"新しいタブで開く",
 "saved_paste_a_new_one_to":"保存済み(変更する場合は貼り直してください)",
 "meeting_started":"🗓️ 会議開始:{0}",
 "meeting_has_ended_see_the_summary":"会議「{0}」が終了しました。まとめは会議タブで確認できます",

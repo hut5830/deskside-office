@@ -248,7 +248,7 @@ window.mountTeam = function mountTeam(api) {
         <textarea class="tm-key" aria-label="พิมพ์บนเว็บ" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div>
         <div class="tm-empty"></div></div>
       <div class="tm-row tm-address"><select data-field="service" aria-label="Server" ${many ? '' : 'hidden'}>${services(serviceId)}</select>
-        <input data-field="path" value="${esc(path)}" aria-label="เส้นทางหน้าเว็บ" maxlength="500">${btn('go','เปิด')}${btn('reload','โหลดใหม่')}</div>
+        <input data-field="path" value="${esc(path)}" aria-label="เส้นทางหน้าเว็บ" maxlength="500">${btn('go','เปิด')}${btn('reload','โหลดใหม่')}${btn('tab','เปิดแท็บใหม่')}</div>
       <div class="tm-between tm-controls tm-foot"><small></small><div class="tm-row tm-capture"></div></div></div>`;
   }
   function snapshotKey() { return JSON.stringify([scope, serviceId, device, path]); }
@@ -260,6 +260,7 @@ window.mountTeam = function mountTeam(api) {
   }
   function syncTools() {
     if (page !== 'preview') return;
+    $('[data-team="tab"]').disabled = !local() || run()?.status !== 'running' || !run().url;
     $('.tm-capture').innerHTML = btn('save', 'เก็บภาพ', '', !frame || before) +
       btn('before', 'ก่อนแก้', before ? 'tm-on' : '', !frozen) + btn('after', 'สด', !before ? 'tm-on' : '');
     $('.tm-modes').innerHTML = btn('interact', 'ใช้งานเว็บ', !inspect ? 'tm-on' : '', before) + btn('inspect', 'จิ้มจุดให้แก้', inspect ? 'tm-on' : '', before);
@@ -472,6 +473,8 @@ window.mountTeam = function mountTeam(api) {
         packet('navigate', { path });
       } else connect();
     }
+    // the user's own browser: the page on screen, with their own login (the preview has a profile of its own)
+    if (key === 'tab') return window.open(run().url + path, '_blank', 'noopener');
     if (key === 'reload') {
       if (!frame) return connect();
       point = null;

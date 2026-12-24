@@ -809,6 +809,7 @@
 "cant_connect_to_the_server_yet":"Aún no se puede conectar con el servidor. Comprueba que npm start siga en ejecución",
 "this_page_has_an_update":"La página tiene una actualización",
 "reload":"Recargar",
+"open_in_new_tab":"Abrir en pestaña nueva",
 "saved_paste_a_new_one_to":"Ya está guardado (pega uno nuevo si quieres cambiarlo)",
 "meeting_started":"🗓️ Empieza la Reunión: {0}",
 "meeting_has_ended_see_the_summary":"La Reunión \"{0}\" ha terminado. Consulta el resumen en la pestaña Reunión",

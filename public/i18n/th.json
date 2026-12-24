@@ -809,6 +809,7 @@
 "cant_connect_to_the_server_yet":"ยังเชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจว่า npm start ยังรันอยู่",
 "this_page_has_an_update":"หน้าเว็บมีอัปเดต",
 "reload":"โหลดใหม่",
+"open_in_new_tab":"เปิดแท็บใหม่",
 "saved_paste_a_new_one_to":"บันทึกไว้แล้ว (วางใหม่ถ้าต้องการเปลี่ยน)",
 "meeting_started":"🗓️ เริ่มประชุม: {0}",
 "meeting_has_ended_see_the_summary":"ประชุม \"{0}\" จบแล้ว ดูสรุปได้ที่แท็บประชุม",

@@ -809,6 +809,7 @@
 "cant_connect_to_the_server_yet":"还无法连接服务器，请检查 npm start 是否仍在运行",
 "this_page_has_an_update":"页面有更新",
 "reload":"重新加载",
+"open_in_new_tab":"在新标签页中打开",
 "saved_paste_a_new_one_to":"已保存（如需更改请重新粘贴）",
 "meeting_started":"🗓️ 会议开始：{0}",
 "meeting_has_ended_see_the_summary":"会议“{0}”已结束，可在会议标签页查看总结",

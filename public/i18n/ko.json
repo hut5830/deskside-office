@@ -809,6 +809,7 @@
 "cant_connect_to_the_server_yet":"아직 서버에 연결할 수 없어요. npm start가 실행 중인지 확인하세요",
 "this_page_has_an_update":"웹 페이지가 업데이트됐어요",
 "reload":"새로고침",
+"open_in_new_tab":"새 탭에서 열기",
 "saved_paste_a_new_one_to":"저장되어 있어요 (바꾸려면 새로 붙여넣으세요)",
 "meeting_started":"🗓️ 회의 시작: {0}",
 "meeting_has_ended_see_the_summary":"\"{0}\" 회의가 끝났어요. 회의 탭에서 요약을 확인하세요",
