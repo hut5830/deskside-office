@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { officeAINext, officeAIChoice, officeAIState, officeAISpot, officeAIProjection } = require('../public/office-ai');
+const { officeAIBeside, officeAICovers, officeAINext, officeAIChoice, officeAIState, officeAISpot, officeAIProjection } = require('../public/office-ai');
 
 test('Assistant stays on a free tile beside the globe, away from walls, stairs and drops', () => {
   const desk = { x:4, y:4, w:3, d:3 };
@@ -34,6 +34,27 @@ test('SVG base stays at the projected tile across pixel ratios, camera motion an
       assert.equal(size, original);
     }
   }
+});
+
+test('The ball in the Dock never keeps the Dock on screen where another rule hides it', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/office-ai.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const shown = [...css.matchAll(/([^{};]*\.dock[^{};]*)\{([^{}]*)/g)].filter(m => /(^|[;\s])display:/.test(m[2])).map(m => m[1].trim());
+  assert.equal(shown.length, 1);
+  assert.match(shown[0], /^\.dock(:where\(.*\))+$/);   // :where adds no weight, so body.chatting .dock and the like win
+});
+
+test('It stands at the side of the boss on the screen, on a free tile, and never over them', () => {
+  const boss = { x:10.5, y:10.5 };
+  for (const from of [{x:9,y:12}, {x:12,y:9}, {x:12,y:12}, {x:8,y:8}, boss]) {
+    const at = officeAIBeside(boss, from, () => true);
+    assert.equal(officeAICovers(boss, at), false);
+    assert.ok(Math.hypot(at.x-boss.x, at.y-boss.y) < 2.4);   // follow() sets off beyond that
+  }
+  const left = officeAIBeside(boss, boss, (x,y) => x-y < 0);
+  assert.ok(left.x - left.y < 0);
+  const colleague = { x:left.x, y:left.y };
+  assert.equal(officeAICovers(colleague, officeAIBeside(boss, left, () => true, [colleague])), false);
+  assert.equal(officeAIBeside(boss, boss, () => false), null);
 });
 
 const map = rows => new Map(rows.map(x => [x.id, x]));

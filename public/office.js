@@ -4587,6 +4587,26 @@
       this.watching = { at: { x, y }, camTarget: this.camTarget, follow: this.follow, cam: { ...this.cam } };
       this.camTarget = this.watching.at;
     },
+    // The assistant is a button over the drawn office, so what stands between it and the camera is drawn once more, on a canvas
+    // of its own above it (2.5D; office-ai.js cuts that to the figure's shape). at = its place on the floor, box = the canvas's
+    // place on the screen in device px. False = nothing in front.
+    frontOf(c, at, box) {
+      const w = this.world, d = this.drawn;
+      if (!d || !w.statics || this.in3d()) return false;
+      const tx = clamp(Math.floor(at.x), 0, w.W - 1), ty = clamp(Math.floor(at.y), 0, w.H - 1), s = this.scale;
+      const key = w.keyOf(tx, ty, 5 + (at.x + at.y - tx - ty) / 4);
+      const r = { x: (box.x - this.tx) / s, y: (box.y - this.ty) / s, w: box.w / s, h: box.h / s };
+      const list = [...w.statics, ...d.items].filter((it) => it.key > key && it.key < Infinity && hit(it.rect, r)).sort((a, b) => a.key - b.key);
+      if (!list.length) return false;
+      c.setTransform(s, 0, 0, s, this.tx - box.x, this.ty - box.y);
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      for (const it of list) { c.save(); if (it.id) { c.beginPath(); c.rect(it.rect.x, it.rect.y, it.rect.w, it.rect.h); c.clip(); } it.draw(c, d.ctx); c.restore(); }
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      // the night lies over the office in a layer of its own
+      const k = this.dark.width / this.canvas.width;
+      if (this.dark.width > 1 && this.dark.style.display !== 'none') { c.globalCompositeOperation = 'source-atop'; c.drawImage(this.dark, box.x * k, box.y * k, box.w * k, box.h * k, 0, 0, box.w, box.h); c.globalCompositeOperation = 'source-over'; }
+      return true;
+    },
     // they stop, turn to whoever is telling them, and answer
     told(id, at, text) {
       const ch = this.chars.get(id);
@@ -5272,6 +5292,7 @@
       this.zoomSnap = null;
 
       const items = this.collectItems(ctx, false);
+      this.drawn = { items, ctx };   // for frontOf
       // Camera only slid (same zoom, same cache)? Shift the pixels we already have and redraw the edges.
       // Keep the HUD, hit coordinates and Three.js texture cache at native
       // resolution. Only the 2.5D world paints on the coarser sprite grid.

@@ -8,7 +8,7 @@ const OFFICE_AI_CAST = [
   { key: 'iris', name: 'ไอริส', role: 'โฮโลแกรม', accent: '#74faff', hello: 'ไอริสพร้อมช่วยดูงานของทีมค่ะ',
     go: 'ลอยไปบอกทีละคน',
     work: 'เส้นสแกนวิ่งเร็วขึ้น มีเอกสารลอยข้างตัว', wait: 'เด้งตัวเรียก ตาโตขึ้น' },
-  { key: 'pim', name: 'พิม', role: 'เลขาประจำโต๊ะ', accent: '#64f2d0', hello: 'พิมพร้อมรับงานแล้วค่ะหัวหน้า', gait: 'split',
+  { key: 'pim', name: 'พิม', role: 'เลขาประจำโต๊ะ', accent: '#64f2d0', hello: 'พิมพร้อมรับงานแล้วค่ะหัวหน้า', gait: 'split', stays: true,
     go: 'นั่งที่โต๊ะ แล้วส่งเอกสารไปหาทุกคนพร้อมกัน',
     work: 'พิมพ์งานบนโน้ตบุ๊ก มีเอกสารลอยข้างตัว', wait: 'ขยับตัวเรียก ตาโตขึ้น' },
   { key: 'lumi', name: 'ลูมิ', role: 'ลูกแก้วลอยได้', accent: '#71eafe', hello: 'ลูมิได้ยินแล้ว!',
@@ -91,6 +91,22 @@ function officeAISpot(world, desk) {
   return spot;
 }
 
+// Two figures cover each other on the screen: x - y is how far apart they are across, x + y how near the camera
+const officeAICovers = (a, b) => Math.abs((a.x - a.y) - (b.x - b.y)) < 1.25 && Math.abs((a.x + a.y) - (b.x + b.y)) < 2.6;
+
+// Where to stand by the boss: at their side as seen on the screen, never in front of or behind them. free(x, y, far) = a free
+// tile the boss could step to; others = people not to stand on. null = no room, stay where you are.
+function officeAIBeside(boss, from, free, others = []) {
+  let best = Infinity, spot = null;
+  const sides = [[.8,-.8],[-.8,.8],[1.3,-.5],[-.5,1.3],[.5,-1.3],[-1.3,.5],[1.5,-1.5],[-1.5,1.5],[2.2,-.6],[-.6,2.2],[.6,-2.2],[-2.2,.6]];
+  sides.forEach(([dx, dy], i) => {
+    const at = { x: boss.x + dx, y: boss.y + dy };
+    const cost = i * .22 + Math.hypot(at.x - from.x, at.y - from.y) * .6 + (others.some(o => officeAICovers(o, at)) ? 4 : 0);
+    if (cost < best && free(at.x, at.y)) { best = cost; spot = at; }
+  });
+  return spot;
+}
+
 function officeAIProjection(office, spot) {
   const { x, y } = spot;
   // Both cameras return canvas pixels. The DOM uses CSS pixels and the renderer
@@ -100,7 +116,7 @@ function officeAIProjection(office, spot) {
   const [qx] = office.scrE(x + .5, y + .5);
   if (!Number.isFinite(cx + cy + px + qx)) return null;
   const span = 2 * Math.hypot(px - cx, qx - cx) / office.dpr;
-  const size = Math.round(Math.max(34, Math.min(200, span * 2.15)));
+  const size = Math.round(Math.max(26, Math.min(155, span * 1.35)));
   // The contact shadow in the 360 x 360 SVG is centred at (180,315).
   return { size, left:cx / office.dpr - size / 2, top:cy / office.dpr - size * 315 / 360 };
 }
@@ -113,7 +129,7 @@ function officeAINext(list, cost) {
   return { cut, next: near ? near.o : null };
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { officeAINext, officeAIState, officeAIChoice, officeAISpot, officeAIProjection };
+if (typeof module !== 'undefined' && module.exports) module.exports = { officeAIBeside, officeAICovers, officeAINext, officeAIState, officeAIChoice, officeAISpot, officeAIProjection };
 else window.mountOfficeAI = function mountOfficeAI(api) {
   const { state, Office, agentName, ACT_TEXT, waitsForYou, replay, send, toast, openSettings, openReview, followTask, team, closeChat, toggleSide } = api;
   const stage = document.querySelector('.stage');
@@ -130,6 +146,11 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
   pin.type = 'button';
   pin.hidden = true;
   pin.className = 'oa-floor oa-model';
+  // furniture, glass and people that stand in front of it, drawn again over it
+  const front = document.createElement('canvas');
+  front.className = 'oa-front';
+  front.hidden = true;
+  const fc = front.getContext('2d');
   // set into the middle of the Dock, between its two halves: opens the assistant's panel (app.js, the Dock's own click)
   const lift = document.createElement('button');
   lift.type = 'button';
@@ -155,7 +176,7 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
     <div class="oa-tools"><button type="button" class="btn small" data-oa="ask">เลขา AI</button>
       <button type="button" class="btn small" data-oa="assign">จัดทีม</button>
       <button type="button" class="btn small" data-oa="preview">Live Preview</button></div>`;
-  stage.append(pin, view);
+  stage.append(pin, front, view);
   document.querySelector('#zoneTabs .dk-wing').after(lift);
   const find = sel => view.querySelector(sel);
   const hero = find('.oa-hero');
@@ -216,7 +237,10 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
   }
   function select(key) {
     person = officeAIChoice(key);
+    walk = null;   // stands where this one stands: at your side, or at a desk
+    pin.style.removeProperty('--face');
     paint(pin, person);
+    outline();
     paint(bust, person, true);
     paint(hero, person);
     makePortrait(find('.oa-portrait'));
@@ -343,33 +367,149 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
     finish(null);
     pending = '';
     trip = null;
-    pin.hidden = lift.hidden = true;
+    pin.hidden = front.hidden = lift.hidden = true;
     close();
   }
 
   // The floor icon follows the same projection as labels in both office cameras.
   // Leave the code globe and its hit target alone.
-  let lastPosition = '', lastSize = 0, walk, spot;
+  let lastPosition = '', lastSize = 0, lastLift = 0, walk, spot;
   function position() {
     const world = Office.world;
     const desk = world?.codeTable || world?.bossDesk;
     const allowed = connected && desk && Office.scene === 'office' && !Office.decorEdit && !replay.on && !Office.taskCam;
     if (lift.hidden !== !allowed) lift.hidden = !allowed;
     if (!allowed) {
-      if (!pin.hidden) pin.hidden = true;
+      if (!pin.hidden) pin.hidden = front.hidden = true;
       if (!view.hidden) close();
       return;
     }
     if (!view.hidden) return;
     // world.finish() replaces walk when the office or furniture changes.
-    if (walk !== world.walk) { walk = world.walk; spot = officeAISpot(world, desk); }
-    const placement = spot && place();
-    if (!placement) { if (!pin.hidden) pin.hidden = true; return; }
-    const { size, left, top } = placement;
+    if (walk !== world.walk) { walk = world.walk; spot = officeAISpot(world, desk); route = []; goal = null; if (!trip) here = null; }
+    follow(world);
+    const placement = here && place();
+    if (!placement) { if (!pin.hidden) pin.hidden = front.hidden = true; return; }
+    const { size, left, top, lift: up = 0 } = placement;
+    if (lastLift !== up) { pin.style.setProperty('--lift', up.toFixed(3)); lastLift = up; }
     const pos = 'translate3d(' + left + 'px,' + top + 'px,0)';
     if (lastPosition !== pos) { pin.style.transform = pos; lastPosition = pos; }
     if (lastSize !== size) { pin.style.width = size + 'px'; lastSize = size; }
     if (pin.hidden) pin.hidden = false;
+    showThrough();
+    drawFront(size, left, top, pos);
+  }
+
+  // A secretary goes where the boss goes: walks along at their side by the office's own ways, stops when they stop, and steps
+  // aside when they come too close. The one drawn at a desk stays at it.
+  let here = null, goal = null, route = [], stepped = 0, planAt = 0, tickAt = 0, gone = 0, was = null, pace = 0, steps = [];
+  function beside(world, from) {
+    const boss = Office.player;
+    if (!boss || person.stays) return null;
+    // the same level too: beside the stairs is a terrace above or below you
+    const level = (x, y) => world.tiles[Math.floor(y)]?.[Math.floor(x)]?.el || 0;
+    const free = (x, y) => world.block[Math.floor(y)]?.[Math.floor(x)] === false && Math.abs(level(x, y) - level(boss.x, boss.y)) < .7 && (Office.wayTo(boss, { x, y })?.length ?? 9) <= 4;
+    return officeAIBeside(boss, from, free, [...Office.chars.values()].filter(ch => !ch.away));
+  }
+  function follow(world) {
+    const now = performance.now(), dt = Math.min(.1, (now - tickAt) / 1000), boss = Office.player;
+    tickAt = now;
+    if (person.stays && !trip) here = spot;
+    if (!here) here = beside(world, boss || spot) || spot;
+    if (!here || !boss || trip || person.stays) return;
+    // their pace, so that it walks level with them and not a step behind, which on the screen is in front of them
+    if (was && dt) pace += (Math.min(7, Math.hypot(boss.x - was.x, boss.y - was.y) / dt) - pace) * Math.min(1, dt * 12);
+    const mx = was ? boss.x - was.x : 0, my = was ? boss.y - was.y : 0;
+    if (Math.hypot(mx, my) > 3) { here = goal = was = null; route = []; steps = []; return; }   // put somewhere else at once: be there too
+    was = { x: boss.x, y: boss.y };
+    const mark = steps[steps.length - 1];
+    if (!mark || Math.hypot(boss.x - mark.x, boss.y - mark.y) > .5) { steps.push(was); if (steps.length > 12) steps.shift(); }
+    if (goal && Math.hypot(mx, my) < 1) goal = { x: goal.x + mx, y: goal.y + my };
+    const away = Math.hypot(boss.x - here.x, boss.y - here.y);
+    if (!goal && (away > 2.4 || officeAICovers(boss, here)) || goal && boss.mode === 'walk') {
+      if (now - planAt > 200) {
+        planAt = now;
+        let to = beside(world, here), way = to && Office.wayTo(here, to);
+        // no room at their side, or that side is a long way round a wall: in their footsteps
+        if (!way || way.length > away * 1.5 + 5) {
+          const mark = steps.findLast(p => Math.hypot(boss.x - p.x, boss.y - p.y) > 1.7), back = mark && Office.wayTo(here, mark);
+          if (back && (!way || back.length < way.length)) { to = mark; way = back; }
+          else if (way && away < 5) to = null;   // they only just set off: wait for their footsteps
+        }
+        if (to && (!way || reduced.matches)) { here = to; goal = null; }   // no way on foot (a lift, another floor): be there
+        else if (to && (goal || Math.hypot(to.x - here.x, to.y - here.y) > .15)) { goal = to; route = way.length > 2 ? way.slice(0, -1) : []; }
+      }
+    }
+    if (goal) {
+      const left = Math.hypot(goal.x - here.x, goal.y - here.y);
+      let step = Math.min(10, pace + 1 + 3 * left) * dt;
+      while (step > 0 && goal) {
+        const to = route[0] || goal, d = Math.hypot(to.x - here.x, to.y - here.y);
+        if (d <= step || route.length && d < .3) {
+          step -= Math.min(step, d);
+          if (route.length) route.shift(); else { here = goal; if (boss.mode === 'walk') break; goal = null; }
+          continue;
+        }
+        const dx = (to.x - here.x) / d, dy = (to.y - here.y) / d;
+        here = { x: here.x + dx * step, y: here.y + dy * step };
+        gone += step;
+        // the cat's tail is behind it
+        if (person.key === 'nil' && Math.abs(dx - dy) > .3) pin.style.setProperty('--face', dx > dy ? -1 : 1);
+        step = 0;
+      }
+      Office.smooth(250);
+    }
+    // the cat trots, the owl takes to the air, the others bob as they walk
+    const up = !goal ? 0 : person.gait === 'jump' ? Math.abs(Math.sin(gone * 3.2)) * .09 : person.gait === 'fly' ? .16 : 0;
+    stepped = Math.abs(up - stepped) < .004 ? up : stepped + (up - stepped) * Math.min(1, dt * 14);
+    const bob = !!goal && !person.gait;
+    if (bob !== 'step' in pin.dataset) { if (bob) pin.dataset.step = ''; else delete pin.dataset.step; }
+  }
+  // The figure's shape, a little wider than drawn since it breathes and turns: only there is anything drawn over it
+  let shape = null;
+  function outline() {
+    shape = null;
+    const live = pin.querySelector('svg'), svg = live.cloneNode(true);
+    const all = [...live.querySelectorAll('*')], copy = [...svg.querySelectorAll('*')];
+    all.forEach((el, i) => { if (el.closest('.oa-fx') || !el.closest('defs') && getComputedStyle(el).display === 'none') copy[i].remove(); });
+    for (const el of svg.querySelectorAll('.fk-ground ellipse')) el.setAttribute('fill', '#000');
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    svg.setAttribute('width', 360);
+    svg.setAttribute('height', 360);
+    const img = new Image(), of = person;
+    img.onload = () => {
+      if (of !== person) return;
+      const cv = document.createElement('canvas'), c = cv.getContext('2d');
+      cv.width = cv.height = 360;
+      for (let i = 0; i < 8; i++) c.drawImage(img, Math.cos(i * Math.PI / 4) * 7, Math.sin(i * Math.PI / 4) * 7);
+      shape = cv;
+    };
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  }
+  function drawFront(size, left, top, pos) {
+    const t = trip?.at, dpr = Office.dpr;
+    // over the walls on its way: nothing is in front of the cat and the owl
+    const at = !t ? here : person.gait ? null : { x: mix(t.from.x, (t.to || t.from).x, t.t || 0), y: mix(t.from.y, (t.to || t.from).y, t.t || 0) };
+    const n = Math.round(size * dpr);
+    if (front.width !== n) { front.width = front.height = n; front.style.width = front.style.height = size + 'px'; }
+    fc.setTransform(1, 0, 0, 1, 0, 0);
+    fc.globalCompositeOperation = 'source-over';
+    fc.clearRect(0, 0, n, n);
+    const any = !!shape && !!at && Office.frontOf(fc, at, { x: left * dpr, y: top * dpr, w: n, h: n });
+    if (any) {
+      fc.globalCompositeOperation = 'destination-in';
+      if (pin.style.getPropertyValue('--face') === '-1') fc.setTransform(-1, 0, 0, 1, n, 0);
+      fc.drawImage(shape, 0, 0, n, n);
+      front.style.transform = pos;
+      front.style.filter = Office.canvas.style.filter;
+    }
+    if (front.hidden === any) front.hidden = !any;
+  }
+  // see through it where it would cover you, which only a narrow way can bring about
+  function showThrough() {
+    const at = trip?.at ? null : here;
+    const you = Office.player, cover = !!at && !!you && officeAICovers(you, at) && (Office.in3d() || you.x + you.y < at.x + at.y);
+    pin.classList.toggle('oa-behind', cover);
   }
 
   // Off to tell people their part. The tickets are on the board already; one starts when `hand` says it was delivered.
@@ -377,12 +517,15 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
   let trip = null;
   const mix = (a, b, t) => a + (b - a) * t;
   function place() {
-    if (!trip || !trip.at) return officeAIProjection(Office, spot);
+    if (!trip || !trip.at) {
+      const p = officeAIProjection(Office, here);
+      return p && { ...p, top: p.top - stepped * p.size, lift: stepped };
+    }
     const { from, to, t, lift } = trip.at;
     const a = officeAIProjection(Office, from), b = to && officeAIProjection(Office, to);
     if (!a || !b) return a;
     // on the screen, not the floor: a straight line crosses steps between levels
-    return { size: mix(a.size, b.size, t), left: mix(a.left, b.left, t), top: mix(a.top, b.top, t) - lift * a.size };
+    return { size: mix(a.size, b.size, t), left: mix(a.left, b.left, t), top: mix(a.top, b.top, t) - lift * a.size, lift };
   }
   // runs fn(0…1) for ms; false when the round was called off
   const during = (me, ms, fn) => new Promise(done => {
@@ -448,7 +591,7 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
       return { o, el };
     });
     const fly = (back) => during(me, 1500, t => {
-      const e = t * t * (3 - 2 * t), a = officeAIProjection(Office, spot);
+      const e = t * t * (3 - 2 * t), a = officeAIProjection(Office, here);
       for (const m of minis) {
         const goal = where(m.o.agent) || m.goal, b = goal && officeAIProjection(Office, m.goal = goal);
         if (!a || !b) continue;
@@ -460,7 +603,7 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
       }
     });
     if (await fly(false)) {
-      for (const { o } of minis) hand(me, o, spot);
+      for (const { o } of minis) hand(me, o, here);
       if (await during(me, 900, () => {}) && person.key === 'saeng') await fly(true);
     }
     for (const m of minis) m.el.remove();
@@ -468,12 +611,12 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
   async function round(sent) {
     const list = sent.map(o => ({ ticketId: o.ticketId, agent: o.agent }));
     if (trip) { trip.list.push(...list); return; }   // still out: they are added to this round
-    const me = trip = { project: state.config.activeProject, list, told: 0, text: '', pos: spot, rush: document.hidden || reduced.matches || !spot || pin.hidden && view.hidden };
+    const me = trip = { project: state.config.activeProject, list, told: 0, text: '', pos: here, rush: document.hidden || reduced.matches || !here || pin.hidden && view.hidden };
     const todo = () => me.list.filter(o => !o.done);
     let home = 0;
     pin.dataset.trip = person.gait || 'walk';
     while (trip === me && todo().length) {
-      if (me.rush || Office.scene !== 'office') { for (const o of todo()) hand(me, o, spot); break; }
+      if (me.rush || Office.scene !== 'office') { for (const o of todo()) hand(me, o, here); break; }
       const { cut, next } = officeAINext(todo(), o => {
         const p = where(o.agent);
         return !p ? null : person.gait ? far(p, me.pos) : Office.wayTo(me.pos, o.agent)?.length ?? null;
@@ -490,7 +633,8 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
     }
     if (trip !== me) { Office.watch(null); return void delete pin.dataset.trip; }
     toast(home === me.told ? 'ทีมกลับบ้านแล้ว ส่งงานถึงทั้ง ' + me.told + ' คนทางโทรศัพท์' : 'สั่งงานครบ ' + me.told + ' คนแล้ว', 'ok');
-    if (!me.rush && me.pos !== spot) { tell(me, 'สั่งครบแล้ว กำลังกลับ'); await goTo(me, spot); }
+    if (!me.rush && me.pos !== here) { tell(me, 'สั่งครบแล้ว กำลังกลับ'); await goTo(me, beside(Office.world, me.pos) || here); }
+    if (trip === me) { here = me.pos; goal = null; route = []; }
     Office.watch(null);
     delete pin.dataset.trip;
     if (trip !== me) return;
@@ -567,6 +711,21 @@ else window.mountOfficeAI = function mountOfficeAI(api) {
     if (op === 'settings') return openSettings('assistant');
     close();
     if (op !== 'close') team.open(op);
+  });
+  // on the floor and in the Dock their eyes follow your pointer, and look ahead again when it rests
+  let glanceAt = 0, ahead;
+  stage.addEventListener('pointermove', e => {
+    if (reduced.matches || e.pointerType === 'touch' || performance.now() - glanceAt < 90) return;
+    glanceAt = performance.now();
+    clearTimeout(ahead);
+    ahead = setTimeout(() => { for (const el of [pin, bust]) { el.style.removeProperty('--gx'); el.style.removeProperty('--gy'); } }, 4000);
+    for (const el of [pin, bust]) {
+      const box = el.getBoundingClientRect();
+      if (!box.width) continue;
+      const dx = e.clientX - box.left - box.width / 2, dy = e.clientY - box.top - box.height * .35, far = Math.hypot(dx, dy) || 1, k = Math.min(1, far / 90);
+      el.style.setProperty('--gx', (dx / far * k * 6).toFixed(1) + 'px');
+      el.style.setProperty('--gy', (dy / far * k * 5).toFixed(1) + 'px');
+    }
   });
   hero.addEventListener('pointermove', e => {
     if (current?.mood !== 'idle' || reduced.matches) return;

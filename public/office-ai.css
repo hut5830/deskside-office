@@ -81,12 +81,23 @@
  &.oa-hero.oa-hi .oa-blink{display:none}
  &.oa-hero.oa-hi .oa-core{animation:ofattention .7s infinite}
 
- /* the six in office-ai-folk.js: still but for a blink, the globe turns only while the AI works, orange and still = waiting for you */
+ /* the six in office-ai-folk.js: alive at rest (they breathe, look about and follow your pointer with their eyes), but the globe
+    turns only while the AI works, and orange with the whole figure still = waiting for you */
  --globe:var(--fx);
  &[data-mood="3"]{--globe:#ff9d3c}
  & .fk-shut,& .fk-glad{display:none}
  & .fk-eyes{animation:ofblink 5.2s infinite}
  & .fk-head{transition:rotate .4s,translate .4s}
+ &.oa-floor .fk{transform-origin:180px 315px;scale:var(--face,1) 1}
+ & .fk-look{translate:calc(var(--gx,0px)*var(--face,1)) var(--gy,0);transition:translate .25s ease-out}
+ /* the shadow stays on the floor when the cat jumps or the owl flies (--lift, office-ai.js) */
+ & .fk-ground{translate:0 calc(var(--lift,0)*655px);opacity:calc(1 - min(.6,var(--lift,0)))}
+ &:not([data-mood="3"],[data-mood="4"]) .fk-all:not([transform]){transform-origin:200px 558px;animation:ofalive 3.6s ease-in-out infinite}
+ &:not([data-mood="3"],[data-mood="4"]) .fk-float{animation:ofbob 4.2s ease-in-out infinite}
+ &[data-mood="0"] .fk-head:not(.fk-float){animation:ofabout 11s ease-in-out infinite}
+ &[data-mood="0"] .fk-tail{animation:ofsway 5.5s ease-in-out infinite}
+ &:is([data-mood="0"],[data-mood="1"],[data-mood="2"]) .fk-ear{animation:oftwitch 7.3s infinite}
+ &:is([data-mood="0"],[data-mood="1"]) .fk-armL{animation:ofswing 3.6s ease-in-out infinite}
  & .fk-mer:nth-child(1){transform:scaleX(.36)}
  & .fk-mer:nth-child(2){transform:scaleX(.82)}
  &:is([data-mood="1"],[data-mood="2"]) .fk-mer{animation:ofmer 3.6s linear infinite}
@@ -99,6 +110,7 @@
  &:is([data-mood="4"],[data-mood="5"]) .fk-eyes{display:none}
  &[data-mood="4"] .fk-glad,&[data-mood="5"] .fk-shut{display:block}
  &[data-mood="5"] .fk-head{rotate:5deg;translate:0 7px}
+ &[data-mood="5"] .fk-all:not([transform]){animation-duration:5.6s}
  &[data-mood="5"] .fk-globe{opacity:.62}
  &.oa-hero.oa-hi .fk-wave{animation:ofwave .33s ease-in-out infinite alternate}
  &.oa-hero.oa-hi .fk-head{animation:offolk .7s ease-in-out infinite}
@@ -109,6 +121,12 @@
  &.oa-folk[data-kind="6"] :is(.oa-think,.oa-done,.oa-ask,.oa-zzz){translate:-190px 0}
  &[data-quiet="true"] *{animation:none!important;transition:none!important}
 }
+@keyframes ofalive{0%,100%{scale:1 1}50%{scale:.992 1.02}}
+@keyframes ofbob{0%,100%{translate:0 7px}50%{translate:0 -9px}}
+@keyframes ofabout{0%,16%,100%{rotate:0deg;translate:0 0}22%,40%{rotate:-5deg;translate:-5px 1px}47%,58%{rotate:0deg;translate:0 0}64%,82%{rotate:4deg;translate:5px 2px}}
+@keyframes ofsway{0%,100%{rotate:-3deg}38%{rotate:8deg}60%{rotate:3deg}78%{rotate:10deg}}
+@keyframes oftwitch{0%,60%,64%,68%,100%{rotate:0deg}62%{rotate:-13deg}66%{rotate:-9deg}}
+@keyframes ofswing{50%{rotate:3deg}}
 @keyframes ofmer{from{transform:scaleX(1)}to{transform:scaleX(-1)}}
 @keyframes offolk{0%,100%{rotate:-3deg}50%{rotate:3deg}}
 @keyframes oflift{to{translate:0 -9px}}
@@ -205,10 +223,20 @@ button.oa-portrait:hover { border-color: var(--sun); }
   position: absolute; left: 0; top: 0; z-index: 2; aspect-ratio: 1; will-change: transform;
   filter: drop-shadow(0 3px 4px #06102a60); transition: scale .2s ease;
 }
-.oa-floor:hover { filter: drop-shadow(0 0 7px var(--fx)); }
+/* it stands next to you all day: only the figure takes a click, the floor around it is still floor */
+.oa-floor { pointer-events: none; }
+.oa-floor .oa-spec { pointer-events: auto; }
+.oa-floor .fk-ground { pointer-events: none; }
+.oa-floor > svg { transition: opacity .2s; }
+.oa-floor.oa-behind > svg { opacity: .38; }
+/* the six have a shadow of their own on the floor; one around the figure makes a sticker of it */
+.oa-floor.oa-folk { filter: none; }
+.oa-floor:hover, .oa-floor.oa-folk:hover { filter: drop-shadow(0 0 7px var(--fx)); }
 .oa-floor .oa-light { filter: none; }
-.oa-floor[data-state=attention] { filter: drop-shadow(0 0 5px #ffb538af); }
-.stage:is(.following-task,.oa-active) .oa-floor, .app.photo .oa-floor, body.replaying .oa-floor, body.locked .oa-floor { visibility: hidden; }
+.oa-floor[data-state=attention], .oa-floor.oa-folk[data-state=attention] { filter: drop-shadow(0 0 5px #ffb538af); }
+.oa-front { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
+.oa-front[hidden] { display: none; }
+.stage:is(.following-task,.oa-active) :is(.oa-floor,.oa-front), .app.photo :is(.oa-floor,.oa-front), body.replaying :is(.oa-floor,.oa-front), body.locked :is(.oa-floor,.oa-front) { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 540px) {
   .app:has(.stage.oa-active) .topbar { visibility: hidden; }
 }
@@ -282,9 +310,9 @@ body:has(.stage.oa-active) .phone-btn { visibility: hidden; }
 .oa-floor:is(:hover,:focus-visible)::after { opacity: 1; }
 
 /* off to tell people their part (office-ai.js round) */
-.oa-floor[data-trip] { z-index: 3; }
+.oa-floor[data-trip], .oa-floor[data-trip] + .oa-front { z-index: 3; }
 .oa-floor[data-trip]::after { opacity: 1; }
-.oa-floor[data-trip="walk"] > svg { animation: ofstep .3s ease-in-out infinite alternate; }
+.oa-floor:is([data-trip="walk"],[data-step]) > svg { animation: ofstep .3s ease-in-out infinite alternate; }
 .oa-mini { position: absolute; left: 0; top: 0; z-index: 3; width: var(--z); height: var(--z); pointer-events: none; will-change: transform; }
 .oa-mini[hidden] { display: none; }
 .oa-sheet { border-radius: 3px; background: linear-gradient(#8fa3c6,#8fa3c6) 50% 30% / 60% 2px no-repeat, linear-gradient(#8fa3c6,#8fa3c6) 50% 55% / 60% 2px no-repeat, linear-gradient(#fffdf6,#e6ddc8); box-shadow: 0 3px 6px #060a1c80; clip-path: inset(0 10% round 3px); }
@@ -295,9 +323,11 @@ body:has(.stage.oa-active) .phone-btn { visibility: hidden; }
    side. Without the ball (village, replay) or with little room (a panel open) the Dock is one plain row */
 .dk-wing { display: contents; }
 .oa-lift { display: none; }
+/* display on its own and light (:where), so every rule that hides the Dock still wins: chat open, arranging rooms, a phone panel */
+.dock:where(.stage:not(.team-open, .following-task) > *):where(:has(> .oa-lift:not([hidden]))) { display: grid; }
 .stage:not(.team-open, .following-task) .dock:has(> .oa-lift:not([hidden])) {
   --k: 1; --z: calc(68px * var(--k)); --cut: calc(120px * var(--k));
-  display: grid; grid-template-columns: minmax(0, 1fr) calc(88px * var(--k)) minmax(0, 1fr); width: max-content; overflow: visible; gap: 0;
+  grid-template-columns: minmax(0, 1fr) calc(88px * var(--k)) minmax(0, 1fr); width: max-content; overflow: visible; gap: 0;
   background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 18px 44px rgba(3,8,22,.42);
   & > .dk-wing { display: flex; align-items: flex-end; gap: var(--dg, 8px); min-width: 0; }
   & > .dk-wing:last-child { grid-column: 3; }
